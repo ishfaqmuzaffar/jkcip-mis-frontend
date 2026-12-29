@@ -58,9 +58,10 @@ export default function MapPage() {
   const [mapReady, setMapReady] = useState(false);
 
   // Fetch district-aggregated data from API
-  const { data: beneficiaries = [] } = useQuery({
-    queryKey: ["beneficiaries"],
-    queryFn: () => api.get("/beneficiaries").then(r => r.data as any[]),
+  // Per-district beneficiary counts come pre-aggregated from the server.
+  const { data: beneficiaryStats } = useQuery({
+    queryKey: ["beneficiaries", "stats"],
+    queryFn: () => api.get("/beneficiaries/stats").then(r => r.data as any),
   });
   const { data: projects = [] } = useQuery({
     queryKey: ["projects"],
@@ -76,12 +77,12 @@ export default function MapPage() {
   JK_DISTRICTS.forEach(d => {
     districtStats[d.name] = { district: d.name, beneficiaries: 0, projects: 0, schemes: 0, approved: 0, pending: 0 };
   });
-  beneficiaries.forEach((b: any) => {
-    const d = b.district;
-    if (d && districtStats[d]) {
-      districtStats[d].beneficiaries++;
-      if (b.applicationStatus === "APPROVED") districtStats[d].approved++;
-      if (b.applicationStatus === "PENDING") districtStats[d].pending++;
+  (beneficiaryStats?.byDistrict ?? []).forEach((row: any) => {
+    const d = districtStats[row.district];
+    if (d) {
+      d.beneficiaries = row.total;
+      d.approved = row.approved;
+      d.pending = row.pending;
     }
   });
   projects.forEach((p: any) => {
@@ -259,7 +260,7 @@ export default function MapPage() {
 
       markersRef.current.push(marker);
     });
-  }, [mapReady, activeLayer, beneficiaries, projects]);
+  }, [mapReady, activeLayer, beneficiaryStats, projects]);
 
   const totalBeneficiaries = Object.values(districtStats).reduce((a, d) => a + d.beneficiaries, 0);
   const totalProjects = Object.values(districtStats).reduce((a, d) => a + d.projects, 0);

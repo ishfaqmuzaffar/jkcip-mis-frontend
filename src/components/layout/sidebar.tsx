@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import {
   LayoutDashboard, ListTree, BarChart3, Layers, Map,
   FileText, FolderOpen, Briefcase, Users, CheckSquare,
-  UserCog, Leaf, LogOut, ChevronRight, ClipboardList, FileCheck2, GitMerge,
+  UserCog,
+  ScrollText, RefreshCw, Leaf, LogOut, ChevronRight, ClipboardList, FileCheck2, GitMerge,
 } from "lucide-react";
 
 interface NavItem {
@@ -31,6 +32,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/beneficiaries",label: "Beneficiaries",        icon: Users },
   { href: "/approvals",    label: "Approvals",            icon: CheckSquare },
   { href: "/users",        label: "User Management",      icon: UserCog, adminOnly: true },
+  { href: "/audit",        label: "Audit Trail",          icon: ScrollText, adminOnly: true },
+  { href: "/data-sync",    label: "Portal Sync",          icon: RefreshCw, adminOnly: true },
 ];
 
 export function Sidebar() {
@@ -69,7 +72,7 @@ export function Sidebar() {
         <p className="text-white/30 text-[10px] font-semibold uppercase tracking-widest px-3 mb-2">
           Planning & Data
         </p>
-        {visibleItems.slice(3, 11).map((item) => (
+        {visibleItems.slice(3).filter((item) => !item.adminOnly).map((item) => (
           <NavLink key={item.href} item={item} pathname={pathname} />
         ))}
 

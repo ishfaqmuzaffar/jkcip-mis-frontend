@@ -71,7 +71,16 @@ export default function ReportsPage() {
   const [generatingExcel, setGeneratingExcel] = useState(false);
 
   // Fetch all data needed for reports
-  const { data: beneficiaries = [] } = useQuery({ queryKey: ["beneficiaries"], queryFn: () => api.get("/beneficiaries").then(r => r.data as any[]) });
+  // Beneficiary counts are aggregated on the server; the full register is only
+  // downloaded when an Excel export actually needs it.
+  const { data: bstats } = useQuery({ queryKey: ["beneficiaries", "stats"], queryFn: () => api.get("/beneficiaries/stats").then(r => r.data as any) });
+  const T = bstats?.totals ?? { total: 0, approved: 0, pending: 0, reverted: 0, rejected: 0, women: 0, men: 0, youth: 0, bpl: 0, sc: 0, st: 0, obc: 0, general: 0 };
+  const byDistrict: any[] = bstats?.byDistrict ?? [];
+  const byCategory: any[] = bstats?.byCategory ?? [];
+  const bySchemeId = new Map<number, any>((bstats?.byScheme ?? []).map((r: any) => [r.schemeId, r]));
+  const fetchRegister = () => api.get("/beneficiaries/export", { timeout: 300000 })
+    .then(r => r.data as { columns: string[]; rows: any[][] });
+  const yn = (v: boolean) => (v ? "Yes" : "No");
   const { data: schemes = [] } = useQuery({ queryKey: ["schemes"], queryFn: () => api.get("/schemes").then(r => r.data as any[]) });
   const { data: projects = [] } = useQuery({ queryKey: ["projects"], queryFn: () => api.get("/projects").then(r => r.data as any[]) });
   const { data: components = [] } = useQuery({ queryKey: ["components"], queryFn: () => api.get("/components").then(r => r.data as any[]) });
@@ -138,8 +147,8 @@ export default function ReportsPage() {
         const summaryData = [
           ["Total Schemes", formatNumber(schemes.length), "Active Schemes", formatNumber(schemes.filter((s: any) => s.status === "ACTIVE").length)],
           ["Total Projects", formatNumber(projects.length), "Ongoing Projects", formatNumber(projects.filter((p: any) => p.status === "ONGOING").length)],
-          ["Total Beneficiaries", formatNumber(beneficiaries.length), "Approved", formatNumber(beneficiaries.filter((b: any) => b.applicationStatus === "APPROVED").length)],
-          ["Female Beneficiaries", formatNumber(beneficiaries.filter((b: any) => b.isWoman).length), "Youth Beneficiaries", formatNumber(beneficiaries.filter((b: any) => b.isYouth).length)],
+          ["Total Beneficiaries", formatNumber(T.total), "Approved", formatNumber(T.approved)],
+          ["Female Beneficiaries", formatNumber(T.women), "Youth Beneficiaries", formatNumber(T.youth)],
         ];
         autoTable(doc, {
           startY: y,
@@ -157,13 +166,11 @@ export default function ReportsPage() {
         checkPage(30);
         addSection("2. Component-wise Progress");
         const compRows = components.map((comp: any) => {
-          const compBeneficiaries = beneficiaries.filter((b: any) => {
-            return comp.subComponents?.some((sc: any) =>
-              sc.schemes?.some((s: any) => s.id === b.schemeId)
-            );
-          });
-          const approved = compBeneficiaries.filter((b: any) => b.applicationStatus === "APPROVED").length;
-          const total = compBeneficiaries.length;
+          let total = 0, approved = 0;
+          comp.subComponents?.forEach((sc: any) => sc.schemes?.forEach((s: any) => {
+            const row = bySchemeId.get(s.id);
+            if (row) { total += row.total; approved += row.approved; }
+          }));
           return [
             comp.name,
             comp.subComponents?.length ?? 0,
@@ -187,22 +194,22 @@ export default function ReportsPage() {
         // ── Gender Disaggregation ──
         checkPage(30);
         addSection("3. Gender & Category Disaggregation");
-        const total = beneficiaries.length || 1;
-        const female = beneficiaries.filter((b: any) => b.isWoman).length;
-        const male = beneficiaries.filter((b: any) => b.gender === "male").length;
-        const youth = beneficiaries.filter((b: any) => b.isYouth).length;
-        const sc = beneficiaries.filter((b: any) => b.category === "SC").length;
-        const st = beneficiaries.filter((b: any) => b.category === "ST").length;
-        const obc = beneficiaries.filter((b: any) => b.category === "OBC").length;
-        const phh = beneficiaries.filter((b: any) => b.category === "PHH").length;
-        const gen = beneficiaries.filter((b: any) => b.category === "GENERAL").length;
+        const total = T.total || 1;
+        const female = T.women;
+        const male = T.men;
+        const youth = T.youth;
+        const sc = T.sc;
+        const st = T.st;
+        const obc = T.obc;
+        const phh = T.bpl; // priority household is a flag on each applicant, not a category
+        const gen = T.general;
         autoTable(doc, {
           startY: y,
           head: [["Category", "Count", "% of Total"]],
           body: [
             ["Female", female, `${Math.round((female / total) * 100)}%`],
             ["Male", male, `${Math.round((male / total) * 100)}%`],
-            ["Youth (< 35)", youth, `${Math.round((youth / total) * 100)}%`],
+            ["Youth (15–35)", youth, `${Math.round((youth / total) * 100)}%`],
             ["SC (Scheduled Caste)", sc, `${Math.round((sc / total) * 100)}%`],
             ["ST (Scheduled Tribe)", st, `${Math.round((st / total) * 100)}%`],
             ["OBC", obc, `${Math.round((obc / total) * 100)}%`],
@@ -293,21 +300,12 @@ export default function ReportsPage() {
 
       if (selectedReport === "beneficiary_summary") {
         addSection("1. Beneficiary Overview");
-        const districts: Record<string, { total: number; approved: number; female: number; youth: number }> = {};
-        beneficiaries.forEach((b: any) => {
-          const d = b.district || "Unknown";
-          if (!districts[d]) districts[d] = { total: 0, approved: 0, female: 0, youth: 0 };
-          districts[d].total++;
-          if (b.applicationStatus === "APPROVED") districts[d].approved++;
-          if (b.isWoman) districts[d].female++;
-          if (b.isYouth) districts[d].youth++;
-        });
 
         autoTable(doc, {
           startY: y,
           head: [["District", "Total Applications", "Approved", "Female", "Youth", "Approval %"]],
-          body: Object.entries(districts).sort((a, b) => b[1].total - a[1].total).map(([dist, d]) => [
-            dist, d.total, d.approved, d.female, d.youth,
+          body: byDistrict.map((d: any) => [
+            d.district, d.total, d.approved, d.women, d.youth,
             `${Math.round((d.approved / d.total) * 100)}%`,
           ]),
           margin: { left: margin, right: margin },
@@ -319,17 +317,13 @@ export default function ReportsPage() {
 
         checkPage(30);
         addSection("2. Category Breakdown");
-        const cats = ["SC", "ST", "OBC", "PHH", "GENERAL"];
         autoTable(doc, {
           startY: y,
-          head: [["Category", "Total", "Approved", "Pending", "Reverted", "Approval Rate"]],
-          body: cats.map(cat => {
-            const catBens = beneficiaries.filter((b: any) => b.category === cat);
-            const app = catBens.filter((b: any) => b.applicationStatus === "APPROVED").length;
-            const pend = catBens.filter((b: any) => b.applicationStatus === "PENDING").length;
-            const rev = catBens.filter((b: any) => b.applicationStatus === "REVERTED").length;
-            return [cat, catBens.length, app, pend, rev, catBens.length > 0 ? `${Math.round((app / catBens.length) * 100)}%` : "—"];
-          }),
+          head: [["Category", "Total", "Approved", "Pending", "Reverted", "Rejected", "Approval Rate"]],
+          body: byCategory.map((c: any) => [
+            c.category, c.total, c.approved, c.pending, c.reverted, c.rejected,
+            c.total > 0 ? `${Math.round((c.approved / c.total) * 100)}%` : "—",
+          ]),
           margin: { left: margin, right: margin },
           styles: { fontSize: 9 },
           headStyles: { fillColor: [21, 128, 61], textColor: 255, fontStyle: "bold" },
@@ -403,12 +397,14 @@ export default function ReportsPage() {
           headerRow, [],
           ["SUMMARY STATISTICS"],
           ["Metric", "Value"],
-          ["Total Beneficiaries", beneficiaries.length],
-          ["Approved", beneficiaries.filter((b: any) => b.applicationStatus === "APPROVED").length],
-          ["Pending", beneficiaries.filter((b: any) => b.applicationStatus === "PENDING").length],
-          ["Reverted", beneficiaries.filter((b: any) => b.applicationStatus === "REVERTED").length],
-          ["Female", beneficiaries.filter((b: any) => b.isWoman).length],
-          ["Youth", beneficiaries.filter((b: any) => b.isYouth).length],
+          ["Total Beneficiaries", T.total],
+          ["Approved", T.approved],
+          ["Pending", T.pending],
+          ["Reverted", T.reverted],
+          ["Rejected", T.rejected],
+          ["Female", T.women],
+          ["Youth", T.youth],
+          ["PHH (Priority Household)", T.bpl],
           ["Total Schemes", schemes.length],
           ["Total Projects", projects.length],
         ];
@@ -416,12 +412,14 @@ export default function ReportsPage() {
         XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
 
         // Beneficiaries sheet
+        const reg = await fetchRegister();
+        const col = (name: string) => reg.columns.indexOf(name);
         const benHeaders = ["Reference No", "Name", "Gender", "Category", "Application Status", "District", "Block", "Village", "Woman", "Youth", "BPL", "Phone", "Scheme", "Created"];
-        const benRows = beneficiaries.map((b: any) => [
-          b.referenceNumber, b.fullName, b.gender ?? "", b.category ?? "", b.applicationStatus ?? b.status,
-          b.district ?? "", b.block ?? "", b.village ?? "",
-          b.isWoman ? "Yes" : "No", b.isYouth ? "Yes" : "No", b.isBpl ? "Yes" : "No",
-          b.phone ?? "", b.scheme?.title ?? "", new Date(b.createdAt).toLocaleDateString("en-IN"),
+        const benRows = reg.rows.map((r: any[]) => [
+          r[col("referenceNumber")], r[col("fullName")], r[col("gender")] ?? "", r[col("category")] ?? "", r[col("applicationStatus")],
+          r[col("district")] ?? "", r[col("block")] ?? "", r[col("village")] ?? "",
+          yn(r[col("isWoman")]), yn(r[col("isYouth")]), yn(r[col("isBpl")]),
+          r[col("phone")] ?? "", r[col("scheme")] ?? "", new Date(r[col("createdAt")]).toLocaleDateString("en-IN"),
         ]);
         const wsBen = XLSX.utils.aoa_to_sheet([headerRow, [], benHeaders, ...benRows]);
         XLSX.utils.book_append_sheet(wb, wsBen, "Beneficiaries");
@@ -480,35 +478,22 @@ export default function ReportsPage() {
       }
 
       if (selectedReport === "beneficiary_summary") {
-        const distMap: Record<string, any> = {};
-        beneficiaries.forEach((b: any) => {
-          const d = b.district || "Unknown";
-          if (!distMap[d]) distMap[d] = { total: 0, approved: 0, pending: 0, reverted: 0, female: 0, youth: 0, sc: 0, st: 0, obc: 0, phh: 0 };
-          distMap[d].total++;
-          if (b.applicationStatus === "APPROVED") distMap[d].approved++;
-          if (b.applicationStatus === "PENDING") distMap[d].pending++;
-          if (b.applicationStatus === "REVERTED") distMap[d].reverted++;
-          if (b.isWoman) distMap[d].female++;
-          if (b.isYouth) distMap[d].youth++;
-          if (b.category === "SC") distMap[d].sc++;
-          if (b.category === "ST") distMap[d].st++;
-          if (b.category === "OBC") distMap[d].obc++;
-          if (b.category === "PHH") distMap[d].phh++;
-        });
-        const distHeaders = ["District", "Total", "Approved", "Pending", "Reverted", "Female", "Youth", "SC", "ST", "OBC", "PHH", "Approval %"];
-        const distRows = Object.entries(distMap).sort((a, b) => b[1].total - a[1].total).map(([dist, d]) => [
-          dist, d.total, d.approved, d.pending, d.reverted, d.female, d.youth, d.sc, d.st, d.obc, d.phh,
+        const distHeaders = ["District", "Total", "Approved", "Pending", "Reverted", "Rejected", "Female", "Youth", "SC", "ST", "OBC", "PHH", "Approval %"];
+        const distRows = byDistrict.map((d: any) => [
+          d.district, d.total, d.approved, d.pending, d.reverted, d.rejected, d.women, d.youth, d.sc, d.st, d.obc, d.bpl,
           `${Math.round((d.approved / d.total) * 100)}%`,
         ]);
         const ws = XLSX.utils.aoa_to_sheet([headerRow, [], distHeaders, ...distRows]);
         XLSX.utils.book_append_sheet(wb, ws, "By District");
 
         // Full register
+        const reg = await fetchRegister();
+        const col = (name: string) => reg.columns.indexOf(name);
         const regHeaders = ["Reference No", "Name", "Gender", "Category", "Status", "District", "Block", "Village", "Woman", "Youth", "BPL"];
-        const regRows = beneficiaries.map((b: any) => [
-          b.referenceNumber, b.fullName, b.gender ?? "", b.category ?? "", b.applicationStatus ?? b.status,
-          b.district ?? "", b.block ?? "", b.village ?? "",
-          b.isWoman ? "Y" : "N", b.isYouth ? "Y" : "N", b.isBpl ? "Y" : "N",
+        const regRows = reg.rows.map((r: any[]) => [
+          r[col("referenceNumber")], r[col("fullName")], r[col("gender")] ?? "", r[col("category")] ?? "", r[col("applicationStatus")],
+          r[col("district")] ?? "", r[col("block")] ?? "", r[col("village")] ?? "",
+          r[col("isWoman")] ? "Y" : "N", r[col("isYouth")] ? "Y" : "N", r[col("isBpl")] ? "Y" : "N",
         ]);
         const wsReg = XLSX.utils.aoa_to_sheet([headerRow, [], regHeaders, ...regRows]);
         XLSX.utils.book_append_sheet(wb, wsReg, "Full Register");
@@ -543,12 +528,12 @@ export default function ReportsPage() {
 
   // ─── Preview stats ────────────────────────────────────────────────────────
   const previewStats = {
-    beneficiaries: beneficiaries.length,
-    approved: beneficiaries.filter((b: any) => b.applicationStatus === "APPROVED").length,
+    beneficiaries: T.total,
+    approved: T.approved,
     schemes: schemes.length,
     projects: projects.length,
-    female: beneficiaries.filter((b: any) => b.isWoman).length,
-    youth: beneficiaries.filter((b: any) => b.isYouth).length,
+    female: T.women,
+    youth: T.youth,
   };
 
   return (
@@ -699,7 +684,7 @@ export default function ReportsPage() {
                 {selectedReport === "beneficiary_summary" && [
                   "District-wise breakdown (all 20 districts)",
                   "Category breakdown (SC/ST/OBC/PHH/General)",
-                  "Application status summary (Approved/Pending/Reverted)",
+                  "Application status summary (Approved/Pending/Reverted/Rejected)",
                   "Full beneficiary register with all fields",
                 ].map(item => <p key={item} className="text-xs text-slate-600 flex items-center gap-2"><CheckCircle2 className="w-3 h-3 text-brand-600 flex-shrink-0" />{item}</p>)}
 

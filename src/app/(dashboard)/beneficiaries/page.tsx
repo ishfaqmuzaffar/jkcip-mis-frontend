@@ -1,30 +1,34 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, getApiErrorMessage } from "@/lib/api";
-import { formatDate, DISTRICTS_JK, cn } from "@/lib/utils";
+import { formatDate, formatNumber, DISTRICTS_JK, cn } from "@/lib/utils";
 import {
   Plus, Search, Save, X, Users, UserCheck, Baby, Home,
   Upload, Download, AlertTriangle, CheckCircle2,
-  MapPin,
+  MapPin, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/lib/auth";
 
 const CATEGORIES = ["SC", "ST", "OBC", "PHH", "GENERAL"];
-const APP_STATUSES = ["PENDING", "APPROVED", "REVERTED"];
+const APP_STATUSES = ["PENDING", "APPROVED", "REVERTED", "REJECTED"];
 const LAND_TYPES = ["OWNED", "LEASED", "SHARECROPPER", "COMMON_LAND"];
 
 const STATUS_COLORS: Record<string, string> = {
   APPROVED: "bg-green-100 text-green-700",
   PENDING:  "bg-amber-100 text-amber-700",
   REVERTED: "bg-red-100 text-red-700",
+  REJECTED: "bg-gray-200 text-gray-700",
 };
 const CATEGORY_COLORS: Record<string, string> = {
   SC: "bg-blue-100 text-blue-700", ST: "bg-green-100 text-green-700",
   OBC: "bg-purple-100 text-purple-700", PHH: "bg-amber-100 text-amber-700",
   GENERAL: "bg-slate-100 text-slate-600",
 };
+
+const PAGE_SIZE = 50;
+const exact = (n: number) => n.toLocaleString("en-IN");
 
 const CSV_HEADERS = [
   "fullName","gender","age","district","block","village","phone","aadhaarNumber",
@@ -35,33 +39,48 @@ const CSV_HEADERS = [
 export default function BeneficiariesPage() {
   const { canWrite } = useAuth();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [districtFilter, setDistrictFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const [importOpen, setImportOpen] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data: beneficiaries = [], isLoading } = useQuery({
-    queryKey: ["beneficiaries"],
-    queryFn: () => api.get("/beneficiaries").then(r => r.data as any[]),
-  });
+  // Search runs on the server, so wait for a pause in typing before querying.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => clearTimeout(t);
+  }, [search]);
+  useEffect(() => { setPage(1); }, [debouncedSearch, statusFilter, districtFilter]);
 
-  const filtered = beneficiaries.filter((b: any) => {
-    const s = search.toLowerCase();
-    const matchSearch = !search ||
-      b.fullName?.toLowerCase().includes(s) ||
-      b.uhid?.toLowerCase().includes(s) ||
-      b.referenceNumber?.toLowerCase().includes(s) ||
-      b.phone?.includes(search);
-    const matchStatus = statusFilter === "ALL" || b.applicationStatus === statusFilter;
-    const matchDistrict = districtFilter === "ALL" || b.district === districtFilter;
-    return matchSearch && matchStatus && matchDistrict;
+  // The register is far too large to load at once: fetch one page at a time.
+  const { data, isLoading, isFetching } = useQuery({
+    queryKey: ["beneficiaries", { page, search: debouncedSearch, statusFilter, districtFilter }],
+    queryFn: () => api.get("/beneficiaries", {
+      params: {
+        page, pageSize: PAGE_SIZE,
+        search: debouncedSearch || undefined,
+        applicationStatus: statusFilter === "ALL" ? undefined : statusFilter,
+        district: districtFilter === "ALL" ? undefined : districtFilter,
+      },
+    }).then(r => r.data as { items: any[]; total: number; page: number; pageSize: number }),
+    placeholderData: (prev) => prev,
+  });
+  const rows = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const { data: stats } = useQuery({
+    queryKey: ["beneficiaries", "stats"],
+    queryFn: () => api.get("/beneficiaries/stats").then(r => r.data as any),
   });
 
   const statusMutation = useMutation({
+    // Updates the application status (Pending/Approved/Reverted/Rejected).
     mutationFn: ({ id, status }: { id: number; status: string }) =>
-      api.patch(`/beneficiaries/${id}/status`, { status }).then(r => r.data),
+      api.patch(`/beneficiaries/${id}`, { applicationStatus: status }).then(r => r.data),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["beneficiaries"] }); toast.success("Status updated"); },
     onError: (e) => toast.error(getApiErrorMessage(e)),
   });
@@ -75,18 +94,15 @@ export default function BeneficiariesPage() {
     URL.revokeObjectURL(url);
   };
 
-  const women = beneficiaries.filter((b: any) => b.isWoman).length;
-  const youth = beneficiaries.filter((b: any) => b.isYouth).length;
-  const bpl = beneficiaries.filter((b: any) => b.isBpl).length;
 
   return (
     <div className="space-y-4 max-w-[1400px]">
       <div className="grid grid-cols-4 gap-4">
         {[
-          { label: "Total Beneficiaries", value: beneficiaries.length, icon: Users, color: "text-brand-700", bg: "bg-brand-50" },
-          { label: "Women", value: women, icon: UserCheck, color: "text-pink-700", bg: "bg-pink-50" },
-          { label: "Youth", value: youth, icon: Baby, color: "text-blue-700", bg: "bg-blue-50" },
-          { label: "BPL Households", value: bpl, icon: Home, color: "text-amber-700", bg: "bg-amber-50" },
+          { label: "Total Beneficiaries", value: stats?.totals.total, icon: Users, color: "text-brand-700", bg: "bg-brand-50" },
+          { label: "Women", value: stats?.totals.women, icon: UserCheck, color: "text-pink-700", bg: "bg-pink-50" },
+          { label: "Youth", value: stats?.totals.youth, icon: Baby, color: "text-blue-700", bg: "bg-blue-50" },
+          { label: "BPL Households", value: stats?.totals.bpl, icon: Home, color: "text-amber-700", bg: "bg-amber-50" },
         ].map((c) => {
           const Icon = c.icon;
           return (
@@ -95,7 +111,7 @@ export default function BeneficiariesPage() {
                 <Icon className={`w-4 h-4 ${c.color}`} />
               </div>
               <div>
-                <p className="text-xl font-bold text-slate-900 font-display">{c.value}</p>
+                <p className="text-xl font-bold text-slate-900 font-display">{c.value === undefined ? "…" : formatNumber(c.value)}</p>
                 <p className="text-xs text-slate-600">{c.label}</p>
               </div>
             </div>
@@ -159,9 +175,9 @@ export default function BeneficiariesPage() {
                     <td key={j} className="table-td"><div className="h-4 bg-slate-100 rounded animate-pulse" /></td>
                   ))}</tr>
                 ))
-              ) : filtered.length === 0 ? (
+              ) : rows.length === 0 ? (
                 <tr><td colSpan={10} className="table-td text-center py-12 text-slate-400">No beneficiaries found.</td></tr>
-              ) : filtered.map((b: any) => (
+              ) : rows.map((b: any) => (
                 <tr key={b.id} className="hover:bg-slate-50 transition-colors">
                   <td className="table-td">
                     <p className="font-medium text-slate-800">{b.fullName}</p>
@@ -219,6 +235,23 @@ export default function BeneficiariesPage() {
             </tbody>
           </table>
         </div>
+        <div className="flex items-center justify-between px-4 py-2.5 border-t border-slate-100 text-xs text-slate-500">
+          <span>
+            {total === 0 ? "No records" : `Showing ${exact((page - 1) * PAGE_SIZE + 1)}–${exact(Math.min(page * PAGE_SIZE, total))} of ${exact(total)}`}
+            {isFetching && !isLoading && <span className="ml-2 text-slate-400">Loading…</span>}
+          </span>
+          <div className="flex items-center gap-2">
+            <button className="btn-ghost text-xs py-1 px-2 disabled:opacity-40" disabled={page <= 1}
+              onClick={() => setPage(p => Math.max(1, p - 1))} aria-label="Previous page">
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span>Page {exact(page)} of {exact(pageCount)}</span>
+            <button className="btn-ghost text-xs py-1 px-2 disabled:opacity-40" disabled={page >= pageCount}
+              onClick={() => setPage(p => Math.min(pageCount, p + 1))} aria-label="Next page">
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {dialogOpen && <BeneficiaryDialog beneficiary={editItem} onClose={() => { setDialogOpen(false); setEditItem(null); }} />}
@@ -235,7 +268,8 @@ function BeneficiaryDialog({ beneficiary, onClose }: { beneficiary: any; onClose
   const [form, setForm] = useState<any>({
     fullName: beneficiary?.fullName ?? "",
     referenceNumber: beneficiary?.referenceNumber ?? `BEN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-    aadhaarNumber: beneficiary?.aadhaarNumber ?? "",
+    // The API never returns the number (it is stored encrypted); typing a new one replaces it.
+    aadhaarNumber: "",
     gender: beneficiary?.gender ?? "",
     age: beneficiary?.age ?? "",
     phone: beneficiary?.phone ?? "",
@@ -335,7 +369,8 @@ function BeneficiaryDialog({ beneficiary, onClose }: { beneficiary: any; onClose
               </div>
               <div>
                 <label className="form-label">Aadhaar Number {checkingDup && <span className="text-[10px] text-slate-400 font-normal ml-1">checking…</span>}</label>
-                <input className="form-input font-mono" value={form.aadhaarNumber} onChange={e => setForm({ ...form, aadhaarNumber: e.target.value })} onBlur={checkDup} placeholder="12-digit number" maxLength={12} />
+                <input className="form-input font-mono" value={form.aadhaarNumber} onChange={e => setForm({ ...form, aadhaarNumber: e.target.value })} onBlur={checkDup} placeholder={(beneficiary as any)?.aadhaarMasked ? `On file: ${(beneficiary as any).aadhaarMasked} (type to replace)` : "12-digit number"} maxLength={12} inputMode="numeric" autoComplete="off" />
+                <p className="text-[11px] text-slate-500 mt-1">Stored encrypted; only the last 4 digits are ever shown.</p>
               </div>
               <div>
                 <label className="form-label">Gender</label>

@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { useAuth } from "@/lib/auth";
+import { ChangePasswordForm } from "@/components/change-password-form";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user, logout } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -27,6 +28,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   if (!isAuthenticated) return null;
+
+  // New accounts and admin password resets get a temporary password, which
+  // must be replaced before anything else can be used.
+  if (user?.mustChangePassword) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="card w-full max-w-md p-6 space-y-4">
+          <div>
+            <h1 className="text-lg font-semibold text-slate-900">Set a new password</h1>
+            <p className="text-sm text-slate-600 mt-1">
+              You're signed in with a temporary password. Choose your own to continue.
+            </p>
+          </div>
+          <ChangePasswordForm />
+          <button onClick={logout} className="text-xs text-slate-500 hover:text-slate-700 underline">Sign out</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">

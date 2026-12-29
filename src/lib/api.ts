@@ -8,7 +8,11 @@ import {
   CreateBeneficiaryDto,
   CreateProjectDto,
   CreateSchemeDto,
+  AuditEntry,
+  PortalSyncRun,
+  PortalSyncStatus,
   CreateUserDto,
+  ScopeOptions,
   DashboardOverview,
   DashboardStats,
   Indicator,
@@ -46,7 +50,10 @@ function createApiClient(): AxiosInstance {
   client.interceptors.response.use(
     (response) => response,
     (error: AxiosError) => {
-      if (error.response?.status === 401 && typeof window !== "undefined") {
+      // A failed sign-in is also a 401; let the login page show its message
+      // (e.g. the lockout notice) instead of reloading.
+      const isLogin = (error.config?.url ?? "").includes("/auth/login");
+      if (error.response?.status === 401 && !isLogin && typeof window !== "undefined") {
         localStorage.removeItem("jkcip_token");
         localStorage.removeItem("jkcip_user");
         window.location.href = "/login";
@@ -66,8 +73,8 @@ export const authApi = {
     const { data } = await api.post<AuthResponse>("/auth/login", { email, password });
     return data;
   },
-  register: async (dto: CreateUserDto): Promise<User> => {
-    const { data } = await api.post<User>("/auth/register", dto);
+  changePassword: async (currentPassword: string, newPassword: string): Promise<{ accessToken: string }> => {
+    const { data } = await api.post("/auth/change-password", { currentPassword, newPassword });
     return data;
   },
   me: async (): Promise<User> => {
@@ -206,6 +213,22 @@ export const usersApi = {
     const { data } = await api.patch<User>(`/users/${id}/status`, { status });
     return data;
   },
+  resetPassword: async (id: number, temporaryPassword: string): Promise<User> => {
+    const { data } = await api.post<User>(`/users/${id}/reset-password`, { temporaryPassword });
+    return data;
+  },
+  scopeOptions: async (): Promise<ScopeOptions> => {
+    const { data } = await api.get<ScopeOptions>("/users/scope-options");
+    return data;
+  },
+};
+
+// ─── Audit trail ──────────────────────────────────────────────────────────────
+export const auditApi = {
+  list: async (params: { page?: number; pageSize?: number; entity?: string; action?: string; userId?: number }) => {
+    const { data } = await api.get<{ items: AuditEntry[]; total: number; page: number; pageSize: number }>("/audit", { params });
+    return data;
+  },
 };
 
 // ─── Logframe ─────────────────────────────────────────────────────────────────
@@ -329,4 +352,10 @@ export const surveyApi = {
     });
     return data;
   },
+};
+
+export const portalSyncApi = {
+  status: async () => (await api.get<PortalSyncStatus>("/portal-sync/status")).data,
+  runs: async (limit = 30) => (await api.get<PortalSyncRun[]>("/portal-sync/runs", { params: { limit } })).data,
+  run: async () => (await api.post<PortalSyncRun>("/portal-sync/run")).data,
 };

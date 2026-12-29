@@ -10,6 +10,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Stores a new token (after a password change) and reloads the profile. */
+  replaceToken: (token: string) => Promise<void>;
   hasRole: (...roles: UserRole[]) => boolean;
   isAdmin: boolean;
   canWrite: boolean;
@@ -31,6 +33,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         setToken(stored);
         setUser(JSON.parse(storedUser));
+        // Refresh in the background: access level or forced password change may
+        // have changed since this was saved. A dead token is handled by api.ts (401).
+        authApi.me().then((profile) => {
+          localStorage.setItem("jkcip_user", JSON.stringify(profile));
+          setUser(profile);
+        }).catch(() => {});
       } catch {
         localStorage.removeItem("jkcip_token");
         localStorage.removeItem("jkcip_user");
@@ -62,6 +70,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const replaceToken = useCallback(async (newToken: string) => {
+    localStorage.setItem("jkcip_token", newToken);
+    setToken(newToken);
+    const profile = await authApi.me();
+    localStorage.setItem("jkcip_user", JSON.stringify(profile));
+    setUser(profile);
+  }, []);
+
   const logout = useCallback(() => {
     localStorage.removeItem("jkcip_token");
     localStorage.removeItem("jkcip_user");
@@ -91,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!token && !!user,
         login,
         logout,
+        replaceToken,
         hasRole,
         isAdmin,
         canWrite,

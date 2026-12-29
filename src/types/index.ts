@@ -33,8 +33,46 @@ export interface User {
   status: UserStatus;
   department?: string;
   phone?: string;
+  /** JKCIP tier: PMU sees all data, PIU its agency, DISTRICT/FIELD their district. */
+  accessLevel?: AccessLevel;
+  district?: string | null;
+  piu?: string | null;
+  mustChangePassword?: boolean;
+  lastLoginAt?: string | null;
+  lockedUntil?: string | null;
   createdAt: string;
-  updatedAt: string;
+  updatedAt?: string;
+}
+
+export type AccessLevel = "PMU" | "PIU" | "DISTRICT" | "FIELD";
+
+export const ACCESS_LEVEL_LABELS: Record<AccessLevel, string> = {
+  PMU: "PMU (whole project)",
+  PIU: "PIU (implementing agency)",
+  DISTRICT: "District",
+  FIELD: "Field (village / FPO)",
+};
+
+export interface ScopeOptions {
+  accessLevels: AccessLevel[];
+  districts: string[];
+  pius: { name: string; applications: number }[];
+}
+
+export interface AuditEntry {
+  id: number;
+  createdAt: string;
+  userId: number | null;
+  userEmail: string | null;
+  action: string;
+  entity: string | null;
+  entityId: string | null;
+  method: string | null;
+  path: string | null;
+  statusCode: number | null;
+  ip: string | null;
+  details: Record<string, any> | null;
+  user?: { fullName: string } | null;
 }
 
 export interface AuthResponse {
@@ -346,6 +384,9 @@ export interface CreateUserDto {
   role: UserRole;
   department?: string;
   phone?: string;
+  accessLevel?: AccessLevel;
+  district?: string | null;
+  piu?: string | null;
 }
 
 // ─── Survey Module ─────────────────────────────────────────────────────────────
@@ -436,4 +477,37 @@ export interface SurveyComparison {
     indicator: { id: number; code: string; name: string; unit?: string; logframeNode?: any };
     rounds: Partial<Record<SurveyRoundType, { value: number; sampleSize: number; roundLabel: string; writtenToLogframe: boolean }>>;
   }>;
+}
+
+// ─── Portal sync ──────────────────────────────────────────────────────────────
+export type SyncStatus = "RUNNING" | "SUCCESS" | "PARTIAL" | "FAILED";
+
+export interface PortalSyncRun {
+  id: number;
+  startedAt: string;
+  finishedAt: string | null;
+  status: SyncStatus;
+  trigger: "SCHEDULED" | "MANUAL";
+  triggeredBy: string | null;
+  passes: number;
+  portalTotal: number | null;
+  seen: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  uhidsAssigned: number;
+  message: string | null;
+}
+
+export interface PortalSyncStatus {
+  enabled: boolean;
+  credentialsSet: boolean;
+  schedule: string;
+  timezone: string;
+  maxPasses: number;
+  nextRunAt: string | null;
+  running: boolean;
+  portalRows: number;
+  last: PortalSyncRun | null;
+  lastSuccessAt: string | null;
 }

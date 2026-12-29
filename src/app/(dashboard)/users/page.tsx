@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usersApi, getApiErrorMessage } from "@/lib/api";
-import { User, CreateUserDto, UserRole } from "@/types";
+import { User, CreateUserDto, UserRole, AccessLevel, ACCESS_LEVEL_LABELS } from "@/types";
+import { scopeLabel } from "@/components/layout/header";
+import { passwordProblem } from "@/components/change-password-form";
 import { formatDate, getRoleMeta, cn } from "@/lib/utils";
-import { Plus, Search, Save, X, Shield, UserCheck, UserX } from "lucide-react";
+import { Plus, Search, Save, X, Shield, UserCheck, UserX, KeyRound, Lock } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/lib/auth";
 import { useRouter } from "next/navigation";
@@ -16,6 +18,7 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState<UserRole | "ALL">("ALL");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editItem, setEditItem] = useState<User | null>(null);
+  const [resetItem, setResetItem] = useState<User | null>(null);
   const queryClient = useQueryClient();
 
   // All hooks above — admin guard below
@@ -102,10 +105,10 @@ export default function UsersPage() {
             <tr className="bg-slate-50 border-b border-slate-200">
               <th className="table-th">User</th>
               <th className="table-th">Role</th>
+              <th className="table-th">Access</th>
               <th className="table-th">Department</th>
-              <th className="table-th">Phone</th>
               <th className="table-th">Status</th>
-              <th className="table-th">Joined</th>
+              <th className="table-th">Last sign-in</th>
               <th className="table-th" />
             </tr>
           </thead>
@@ -140,8 +143,11 @@ export default function UsersPage() {
                     <td className="table-td">
                       <span className={cn("badge", roleMeta.color)}>{roleMeta.label}</span>
                     </td>
+                    <td className="table-td text-slate-600 text-sm">
+                      {scopeLabel(u)}
+                      {u.mustChangePassword && <p className="text-[11px] text-amber-700">Temporary password</p>}
+                    </td>
                     <td className="table-td text-slate-600 text-sm">{u.department ?? "—"}</td>
-                    <td className="table-td text-slate-600 text-sm">{u.phone ?? "—"}</td>
                     <td className="table-td">
                       <button
                         onClick={() => statusMutation.mutate({ id: u.id, status: isActive ? "INACTIVE" : "ACTIVE" })}
@@ -153,11 +159,17 @@ export default function UsersPage() {
                       >
                         {isActive ? "Active" : "Inactive"}
                       </button>
+                      {u.lockedUntil && new Date(u.lockedUntil) > new Date() && (
+                        <p className="text-[11px] text-red-600 flex items-center gap-1 mt-1"><Lock className="w-3 h-3" /> Locked</p>
+                      )}
                     </td>
-                    <td className="table-td text-xs text-slate-500">{formatDate(u.createdAt)}</td>
-                    <td className="table-td">
+                    <td className="table-td text-xs text-slate-500">{u.lastLoginAt ? formatDate(u.lastLoginAt) : "Never"}</td>
+                    <td className="table-td whitespace-nowrap">
                       <button onClick={() => { setEditItem(u); setDialogOpen(true); }} className="btn-ghost text-xs py-1">
                         Edit
+                      </button>
+                      <button onClick={() => setResetItem(u)} className="btn-ghost text-xs py-1" title="Set a temporary password">
+                        <KeyRound className="w-3 h-3" /> Reset
                       </button>
                     </td>
                   </tr>
@@ -171,6 +183,7 @@ export default function UsersPage() {
       {dialogOpen && (
         <UserDialog user={editItem} onClose={() => { setDialogOpen(false); setEditItem(null); }} />
       )}
+      {resetItem && <ResetPasswordDialog user={resetItem} onClose={() => setResetItem(null)} />}
     </div>
   );
 }
@@ -184,12 +197,23 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
     role: user?.role ?? "VIEWER",
     department: user?.department ?? "",
     phone: user?.phone ?? "",
+    accessLevel: user?.accessLevel ?? "PMU",
+    district: user?.district ?? "",
+    piu: user?.piu ?? "",
   });
+  const { data: options } = useQuery({ queryKey: ["users", "scope-options"], queryFn: usersApi.scopeOptions });
+  const level = form.accessLevel as AccessLevel;
+  const needsDistrict = level === "DISTRICT" || level === "FIELD";
+  const scopeMissing = (needsDistrict && !form.district) || (level === "PIU" && !form.piu);
+  const pwProblem = !user && form.password ? passwordProblem(form.password) : null;
 
   const mutation = useMutation({
     mutationFn: () =>
       user
-        ? usersApi.update(user.id, { fullName: form.fullName, role: form.role, department: form.department, phone: form.phone })
+        ? usersApi.update(user.id, {
+            fullName: form.fullName, role: form.role, department: form.department, phone: form.phone,
+            accessLevel: form.accessLevel, district: form.district || null, piu: form.piu || null,
+          })
         : usersApi.create(form),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
@@ -218,9 +242,12 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
           </div>
           {!user && (
             <div>
-              <label className="form-label">Password *</label>
+              <label className="form-label">Temporary password *</label>
               <input type="password" className="form-input" value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <p className={cn("text-xs mt-1", pwProblem ? "text-red-600" : "text-slate-500")}>
+                {pwProblem ?? "8+ characters with letters and numbers. The user must change it at first sign-in."}
+              </p>
             </div>
           )}
           <div>
@@ -235,6 +262,32 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
             </select>
           </div>
           <div>
+            <label className="form-label">Access level *</label>
+            <select className="form-select" value={form.accessLevel}
+              onChange={(e) => setForm({ ...form, accessLevel: e.target.value as AccessLevel })}>
+              {(Object.keys(ACCESS_LEVEL_LABELS) as AccessLevel[]).map((l) => <option key={l} value={l}>{ACCESS_LEVEL_LABELS[l]}</option>)}
+            </select>
+            <p className="text-xs mt-1 text-slate-500">Limits which beneficiaries, projects, approvals and AWPBs this user sees.</p>
+          </div>
+          {needsDistrict && (
+            <div>
+              <label className="form-label">District *</label>
+              <select className="form-select" value={form.district ?? ""} onChange={(e) => setForm({ ...form, district: e.target.value })}>
+                <option value="">Choose a district…</option>
+                {options?.districts.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            </div>
+          )}
+          {level === "PIU" && (
+            <div>
+              <label className="form-label">Implementing agency (PIU) *</label>
+              <select className="form-select" value={form.piu ?? ""} onChange={(e) => setForm({ ...form, piu: e.target.value })}>
+                <option value="">Choose an agency…</option>
+                {options?.pius.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.applications.toLocaleString("en-IN")})</option>)}
+              </select>
+            </div>
+          )}
+          <div>
             <label className="form-label">Department</label>
             <input className="form-input" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} placeholder="Agriculture, Horticulture…" />
           </div>
@@ -247,10 +300,52 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
           <button onClick={onClose} className="btn-secondary">Cancel</button>
           <button
             onClick={() => mutation.mutate()}
-            disabled={mutation.isPending || !form.fullName || !form.email || (!user && !form.password)}
+            disabled={mutation.isPending || !form.fullName || !form.email || (!user && (!form.password || !!pwProblem)) || scopeMissing}
             className="btn-primary"
           >
             {mutation.isPending ? "Saving…" : <><Save className="w-3.5 h-3.5" /> {user ? "Update" : "Create User"}</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ResetPasswordDialog({ user, onClose }: { user: User; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [password, setPassword] = useState("");
+  const problem = password ? passwordProblem(password) : null;
+  const mutation = useMutation({
+    mutationFn: () => usersApi.resetPassword(user.id, password),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      toast.success(`Temporary password set for ${user.fullName}`);
+      onClose();
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e)),
+  });
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" role="dialog" aria-modal="true" aria-label="Reset password">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
+        <div className="flex items-center justify-between p-5 border-b border-slate-100">
+          <h2 className="font-semibold text-slate-900">Reset password</h2>
+          <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="p-5 space-y-3">
+          <p className="text-sm text-slate-600">
+            Set a temporary password for <strong>{user.fullName}</strong>. They will have to change it when they next sign in,
+            their current sessions end, and any lockout is cleared.
+          </p>
+          <div>
+            <label className="form-label" htmlFor="reset-pw">Temporary password</label>
+            <input id="reset-pw" type="password" autoComplete="new-password" className="form-input" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <p className={cn("text-xs mt-1", problem ? "text-red-600" : "text-slate-500")}>{problem ?? "8+ characters with letters and numbers."}</p>
+          </div>
+        </div>
+        <div className="flex justify-end gap-3 px-5 py-4 border-t border-slate-100">
+          <button onClick={onClose} className="btn-secondary">Cancel</button>
+          <button onClick={() => mutation.mutate()} disabled={mutation.isPending || !password || !!problem} className="btn-primary">
+            {mutation.isPending ? "Saving…" : "Set temporary password"}
           </button>
         </div>
       </div>

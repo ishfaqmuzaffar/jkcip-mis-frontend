@@ -1,8 +1,22 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { Bell, HelpCircle, RefreshCw } from "lucide-react";
+import { KeyRound, MapPin, RefreshCw, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { ChangePasswordForm } from "@/components/change-password-form";
+import { User } from "@/types";
+
+/** What part of JKCIP the user's data is limited to. */
+export function scopeLabel(user?: User | null): string {
+  if (!user) return "";
+  switch (user.accessLevel) {
+    case "PIU": return `PIU · ${user.piu ?? "not set"}`;
+    case "DISTRICT": return `${user.district ?? "No district"} district`;
+    case "FIELD": return `${user.district ?? "No district"} · field`;
+    default: return "PMU · all districts";
+  }
+}
 
 const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   "/dashboard": { title: "Dashboard", subtitle: "Project overview and key performance indicators" },
@@ -12,13 +26,19 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   "/projects": { title: "Projects", subtitle: "Field project implementation and monitoring" },
   "/beneficiaries": { title: "Beneficiaries", subtitle: "Farmer and household beneficiary records" },
   "/approvals": { title: "Approvals", subtitle: "Pending and completed approval workflows" },
-  "/users": { title: "User Management", subtitle: "System users and role-based access control" },
+  "/users": { title: "User Management", subtitle: "System users, roles and access levels" },
+  "/audit": { title: "Audit Trail", subtitle: "Sign-ins, changes and exports, newest first" },
+  "/data-sync": { title: "Portal Sync", subtitle: "Nightly pull of applications from the JKCIP portal" },
+  "/map": { title: "GIS Map", subtitle: "Applications by district" },
+  "/reports": { title: "Reports", subtitle: "Standard JKCIP reports and exports" },
+  "/awpb": { title: "AWPB", subtitle: "Annual Work Plan & Budget workflow" },
 };
 
 export function Header() {
   const pathname = usePathname();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [pwOpen, setPwOpen] = useState(false);
   const pageInfo = PAGE_TITLES[pathname] ?? { title: "JKCIP MIS", subtitle: "" };
 
   const today = new Date().toLocaleDateString("en-IN", {
@@ -41,6 +61,22 @@ export function Header() {
 
       <div className="flex items-center gap-2">
         <span className="text-xs text-slate-400 hidden md:block">{today}</span>
+
+        <span
+          className="hidden lg:flex items-center gap-1 text-[11px] font-medium text-brand-800 bg-brand-50 border border-brand-100 rounded-full px-2.5 py-1"
+          title="Data on every page is limited to this area"
+        >
+          <MapPin className="w-3 h-3" /> {scopeLabel(user)}
+        </span>
+
+        <button
+          onClick={() => setPwOpen(true)}
+          title="Change password"
+          aria-label="Change password"
+          className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+        >
+          <KeyRound className="w-4 h-4" />
+        </button>
 
         <button
           onClick={() => queryClient.invalidateQueries()}
@@ -66,6 +102,20 @@ export function Header() {
           </div>
         </div>
       </div>
+
+      {pwOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" role="dialog" aria-modal="true" aria-label="Change password">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
+            <div className="flex items-center justify-between p-5 border-b border-slate-100">
+              <h2 className="font-semibold text-slate-900">Change password</h2>
+              <button onClick={() => setPwOpen(false)} aria-label="Close" className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-5">
+              <ChangePasswordForm onDone={() => setPwOpen(false)} onCancel={() => setPwOpen(false)} />
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
