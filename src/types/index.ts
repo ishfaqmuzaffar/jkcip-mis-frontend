@@ -511,3 +511,53 @@ export interface PortalSyncStatus {
   last: PortalSyncRun | null;
   lastSuccessAt: string | null;
 }
+
+// ─── GIS ──────────────────────────────────────────────────────────────────────
+export type GisPointsResponse =
+  | { mode: "clusters"; clusters: [number, number, number, number][] } // lat, lng, count, approved
+  | { mode: "points"; truncated: boolean; points: [number, number, number, string, number | null][] }; // id, lat, lng, status, schemeId
+
+export interface GisPointDetail {
+  id: number; uhid: string | null; fullName: string; gender: string | null; age: number | null;
+  district: string | null; block: string | null; village: string | null; agency: string | null;
+  applicationStatus: string; status: string; sanctionedAmount: number;
+  latitude: number; longitude: number; referenceNumber: string | null; scheme: string | null;
+}
+
+export interface GisArea {
+  name: string; parent: string | null; total: number; approved: number; pending: number; rejected: number;
+  women: number; youth: number; bpl: number; released: number; withGps: number; lat: number | null; lng: number | null;
+}
+
+export interface GisNearItem {
+  id: number; uhid: string | null; fullName: string; village: string | null; block: string | null; district: string | null;
+  applicationStatus: string; sanctionedAmount: number; scheme: string | null; latitude: number; longitude: number; distance: number;
+}
+export interface GisNearResult {
+  radius: number; total: number; released: number; byStatus: Record<string, number>;
+  byScheme: { scheme: string; n: number }[]; items: GisNearItem[];
+}
+
+export interface GisDuplicateSummary {
+  sameScheme: number; sameSchemeExtra: number; multiScheme: number; sameSite: number;
+  sameSiteMeetingPoints: number; radius: number; meetingPointMin: number;
+}
+export interface GisDuplicateMember {
+  id: number; uhid: string | null; fullName: string; phone: string | null; village: string | null; block: string | null;
+  district: string | null; agency: string | null; sanctionedAmount: number; approvedAt: string | null;
+  latitude: number | null; longitude: number | null; referenceNumber: string | null; scheme: string | null; schemeId: number | null;
+}
+export interface GisDuplicateResult {
+  kind: string; total: number; page: number; pageSize: number;
+  groups: { size: number; released: number; items: GisDuplicateMember[] }[];
+}
+
+export interface GisGpsQuality {
+  total: number; noGps: number; placeholder: number; crowded: number; crowdedSpots: number;
+  farFromBlock: number; farKm: number; hotspotMin: number;
+  spots: { lat: number; lng: number; n: number; district: string | null; block: string | null; schemes: number }[];
+}
+export interface GisFarItem {
+  id: number; uhid: string | null; fullName: string; district: string | null; block: string | null; village: string | null;
+  latitude: number; longitude: number; blockLat: number; blockLng: number; km: number;
+}

@@ -11,6 +11,14 @@ import {
   AuditEntry,
   PortalSyncRun,
   PortalSyncStatus,
+  GisPointsResponse,
+  GisPointDetail,
+  GisArea,
+  GisNearResult,
+  GisDuplicateSummary,
+  GisDuplicateResult,
+  GisGpsQuality,
+  GisFarItem,
   CreateUserDto,
   ScopeOptions,
   DashboardOverview,
@@ -358,4 +366,29 @@ export const portalSyncApi = {
   status: async () => (await api.get<PortalSyncStatus>("/portal-sync/status")).data,
   runs: async (limit = 30) => (await api.get<PortalSyncRun[]>("/portal-sync/runs", { params: { limit } })).data,
   run: async () => (await api.post<PortalSyncRun>("/portal-sync/run")).data,
+};
+
+// ─── GIS ──────────────────────────────────────────────────────────────────────
+export type GisFilterParams = {
+  district?: string; block?: string; village?: string; schemeId?: number; status?: string; agency?: string;
+};
+const clean = (p: Record<string, any>) =>
+  Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+
+export const gisApi = {
+  points: async (p: GisFilterParams & { zoom: number; south: number; west: number; north: number; east: number }) =>
+    (await api.get<GisPointsResponse>("/gis/points", { params: clean(p) })).data,
+  point: async (id: number) => (await api.get<GisPointDetail>(`/gis/points/${id}`)).data,
+  districts: async (p: GisFilterParams) => (await api.get<GisArea[]>("/gis/districts", { params: clean(p) })).data,
+  blocks: async (p: GisFilterParams) => (await api.get<GisArea[]>("/gis/blocks", { params: clean(p) })).data,
+  villages: async (p: GisFilterParams) => (await api.get<GisArea[]>("/gis/villages", { params: clean(p) })).data,
+  near: async (p: GisFilterParams & { lat: number; lng: number; radius: number }) =>
+    (await api.get<GisNearResult>("/gis/near", { params: clean(p) })).data,
+  duplicateSummary: async (p: GisFilterParams & { radius?: number }) =>
+    (await api.get<GisDuplicateSummary>("/gis/duplicates/summary", { params: clean(p) })).data,
+  duplicates: async (p: GisFilterParams & { kind: string; radius?: number; page?: number; pageSize?: number; meetingPoints?: boolean }) =>
+    (await api.get<GisDuplicateResult>("/gis/duplicates", { params: clean(p) })).data,
+  gpsQuality: async (p: GisFilterParams) => (await api.get<GisGpsQuality>("/gis/gps-quality", { params: clean(p) })).data,
+  far: async (p: GisFilterParams & { page?: number; pageSize?: number }) =>
+    (await api.get<{ total: number; items: GisFarItem[] }>("/gis/gps-quality/far", { params: clean(p) })).data,
 };

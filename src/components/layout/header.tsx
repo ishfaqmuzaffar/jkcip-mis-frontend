@@ -29,7 +29,7 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   "/users": { title: "User Management", subtitle: "System users, roles and access levels" },
   "/audit": { title: "Audit Trail", subtitle: "Sign-ins, changes and exports, newest first" },
   "/data-sync": { title: "Portal Sync", subtitle: "Nightly pull of applications from the JKCIP portal" },
-  "/map": { title: "GIS Map", subtitle: "Applications by district" },
+  "/map": { title: "GIS", subtitle: "Map, duplicate-investment check and GPS quality" },
   "/reports": { title: "Reports", subtitle: "Standard JKCIP reports and exports" },
   "/awpb": { title: "AWPB", subtitle: "Annual Work Plan & Budget workflow" },
 };
