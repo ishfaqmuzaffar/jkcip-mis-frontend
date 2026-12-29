@@ -33,3 +33,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# flutter tooling (leftover, not part of the Next.js app)
+/.dart_tool/
