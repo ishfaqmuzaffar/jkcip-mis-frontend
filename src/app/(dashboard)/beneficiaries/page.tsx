@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, getApiErrorMessage } from "@/lib/api";
+import { queueBeneficiary } from "@/lib/offline-queue";
 import { formatDate, formatNumber, DISTRICTS_JK, cn } from "@/lib/utils";
 import {
   Plus, Search, Save, X, Users, UserCheck, Baby, Home,
@@ -344,10 +345,38 @@ function BeneficiaryDialog({ beneficiary, onClose }: { beneficiary: any; onClose
   });
 
   const mutation = useMutation({
-    mutationFn: () => beneficiary
-      ? api.patch(`/beneficiaries/${beneficiary.id}`, form).then(r => r.data)
-      : api.post("/beneficiaries", form).then(r => r.data),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["beneficiaries"] }); toast.success(beneficiary ? "Updated" : "Added"); onClose(); },
+    // Without this, TanStack Query's default networkMode ("online") pauses the whole
+    // mutation — mutationFn never even starts — whenever it believes the browser is
+    // offline, which defeats our own offline handling below (and that pause doesn't
+    // survive a reload, unlike the IndexedDB queue). Our own checks decide what offline
+    // means here, so the mutation must always be allowed to run.
+    networkMode: "always",
+    mutationFn: async () => {
+      // New records (not edits — those need a real record to patch) fall back to the
+      // offline queue both proactively (no network at all) and reactively (the request
+      // never reached the server). A real validation/auth error still surfaces normally.
+      if (!beneficiary && typeof navigator !== "undefined" && !navigator.onLine) {
+        await queueBeneficiary(form);
+        return { offline: true };
+      }
+      try {
+        const res = beneficiary
+          ? await api.patch(`/beneficiaries/${beneficiary.id}`, form)
+          : await api.post("/beneficiaries", form);
+        return res.data;
+      } catch (err: any) {
+        if (!beneficiary && !err?.response) {
+          await queueBeneficiary(form);
+          return { offline: true };
+        }
+        throw err;
+      }
+    },
+    onSuccess: (result: any) => {
+      queryClient.invalidateQueries({ queryKey: ["beneficiaries"] });
+      toast.success(result?.offline ? "Saved offline — will sync automatically when you're back online" : (beneficiary ? "Updated" : "Added"));
+      onClose();
+    },
     onError: (e) => toast.error(getApiErrorMessage(e)),
   });
 

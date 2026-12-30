@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { DM_Sans, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
@@ -20,6 +20,11 @@ export const metadata: Metadata = {
   description:
     "Management Information System for Competitiveness Improvement of Agriculture and Allied Sectors Project in Jammu & Kashmir",
   icons: { icon: "/favicon.ico" },
+  manifest: "/manifest.json",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#15803d",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

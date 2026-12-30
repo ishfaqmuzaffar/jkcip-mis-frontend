@@ -1,10 +1,11 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { KeyRound, MapPin, RefreshCw, X } from "lucide-react";
+import { KeyRound, MapPin, RefreshCw, WifiOff, CloudUpload, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChangePasswordForm } from "@/components/change-password-form";
+import { useOfflineQueue } from "@/lib/offline-sync";
 import { User } from "@/types";
 
 /** What part of JKCIP the user's data is limited to. */
@@ -39,6 +40,7 @@ export function Header() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [pwOpen, setPwOpen] = useState(false);
+  const { isOnline, pendingCount, syncNow } = useOfflineQueue();
   const pageInfo = PAGE_TITLES[pathname] ?? { title: "JKCIP MIS", subtitle: "" };
 
   const today = new Date().toLocaleDateString("en-IN", {
@@ -61,6 +63,24 @@ export function Header() {
 
       <div className="flex items-center gap-2">
         <span className="text-xs text-slate-400 hidden md:block">{today}</span>
+
+        {!isOnline && (
+          <span
+            className="flex items-center gap-1 text-[11px] font-medium text-red-700 bg-red-50 border border-red-100 rounded-full px-2.5 py-1"
+            title="No network connection — new beneficiary records are saved on this device and will sync automatically"
+          >
+            <WifiOff className="w-3 h-3" /> Offline
+          </span>
+        )}
+        {pendingCount > 0 && (
+          <button
+            onClick={() => syncNow()}
+            className="flex items-center gap-1 text-[11px] font-medium text-saffron-800 bg-saffron-50 border border-saffron-200 rounded-full px-2.5 py-1 hover:bg-saffron-100 transition-colors"
+            title="Beneficiary records saved on this device, waiting to sync. Click to retry now."
+          >
+            <CloudUpload className="w-3 h-3" /> {pendingCount} pending sync
+          </button>
+        )}
 
         <span
           className="hidden lg:flex items-center gap-1 text-[11px] font-medium text-brand-800 bg-brand-50 border border-brand-100 rounded-full px-2.5 py-1"
