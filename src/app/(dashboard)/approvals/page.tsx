@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { approvalsApi, getApiErrorMessage } from "@/lib/api";
 import { Approval, ApprovalStatus, CreateApprovalDto } from "@/types";
@@ -15,8 +16,11 @@ import { useAuth } from "@/lib/auth";
 
 export default function ApprovalsPage() {
   const { canWrite, canReview } = useAuth();
+  const searchParams = useSearchParams();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<ApprovalStatus | "ALL">("ALL");
+  const [statusFilter, setStatusFilter] = useState<ApprovalStatus | "ALL">(
+    (searchParams.get("status") as ApprovalStatus) || "ALL",
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [reviewItem, setReviewItem] = useState<Approval | null>(null);
   const queryClient = useQueryClient();

@@ -16,6 +16,9 @@ type Scheme = {
   id: number; title: string; code: string; department: string;
   status: string; budget: number; utilizedBudget: number;
   targetBeneficiaries: number; achievedBeneficiaries: number;
+  _count?: { beneficiaries: number };
+  /** Live approved-application count (unlike achievedBeneficiaries, which the portal import never updates). */
+  approvedBeneficiaries?: number;
 };
 type SubComponent = {
   id: number; name: string; code: string; description?: string;
@@ -50,7 +53,7 @@ export default function ComponentsPage() {
       b + sc.schemes.reduce((d, s) => d + (s.budget || 0), 0), 0), 0);
   const totalBeneficiaries = components.reduce((a, c) =>
     a + c.subComponents.reduce((b, sc) =>
-      b + sc.schemes.reduce((d, s) => d + (s.targetBeneficiaries || 0), 0), 0), 0);
+      b + sc.schemes.reduce((d, s) => d + (s._count?.beneficiaries ?? 0), 0), 0), 0);
 
   return (
     <div className="space-y-4 max-w-[1400px]">
@@ -60,7 +63,7 @@ export default function ComponentsPage() {
           { label: "Components", value: components.length, icon: Layers, color: "text-brand-700", bg: "bg-brand-50" },
           { label: "Sub-components", value: components.reduce((a, c) => a + c.subComponents.length, 0), icon: FolderOpen, color: "text-blue-700", bg: "bg-blue-50" },
           { label: "Schemes", value: totalSchemes, icon: Tag, color: "text-purple-700", bg: "bg-purple-50" },
-          { label: "Target Beneficiaries", value: formatNumber(totalBeneficiaries), icon: Users, color: "text-saffron-700", bg: "bg-saffron-50" },
+          { label: "Linked Beneficiaries", value: formatNumber(totalBeneficiaries), icon: Users, color: "text-saffron-700", bg: "bg-saffron-50" },
         ].map(c => {
           const Icon = c.icon;
           return (
@@ -97,7 +100,7 @@ export default function ComponentsPage() {
             const compUtilized = comp.subComponents.reduce((a, sc) =>
               a + sc.schemes.reduce((b, s) => b + (s.utilizedBudget || 0), 0), 0);
             const compBeneficiaries = comp.subComponents.reduce((a, sc) =>
-              a + sc.schemes.reduce((b, s) => b + (s.targetBeneficiaries || 0), 0), 0);
+              a + sc.schemes.reduce((b, s) => b + (s._count?.beneficiaries ?? 0), 0), 0);
             const compSchemes = comp.subComponents.reduce((a, sc) => a + sc.schemes.length, 0);
             const utilPct = budgetUtilization(compUtilized, compBudget);
             const isExpanded = expanded[comp.id] ?? true; // expanded by default
@@ -133,7 +136,7 @@ export default function ComponentsPage() {
                     </div>
                     <div className="text-center">
                       <p className="text-base font-bold text-saffron-700 font-display">{formatNumber(compBeneficiaries)}</p>
-                      <p className="text-[10px] text-slate-500">Target Beneficiaries</p>
+                      <p className="text-[10px] text-slate-500">Beneficiaries</p>
                     </div>
                     {compBudget > 0 && (
                       <div className="w-28">
@@ -158,7 +161,7 @@ export default function ComponentsPage() {
                     {comp.subComponents.map((sc, si) => {
                       const scBudget = sc.schemes.reduce((a, s) => a + (s.budget || 0), 0);
                       const scUtilized = sc.schemes.reduce((a, s) => a + (s.utilizedBudget || 0), 0);
-                      const scBeneficiaries = sc.schemes.reduce((a, s) => a + (s.targetBeneficiaries || 0), 0);
+                      const scBeneficiaries = sc.schemes.reduce((a, s) => a + (s._count?.beneficiaries ?? 0), 0);
                       const scUtilPct = budgetUtilization(scUtilized, scBudget);
                       const isSubExpanded = expandedSub[sc.id] ?? false;
 
@@ -219,7 +222,7 @@ export default function ComponentsPage() {
                                     <th className="table-th">Status</th>
                                     <th className="table-th text-right">Budget</th>
                                     <th className="table-th">Utilization</th>
-                                    <th className="table-th text-right">Beneficiaries</th>
+                                    <th className="table-th text-right">Beneficiaries (Approved / Linked)</th>
                                     {canWrite && <th className="table-th" />}
                                   </tr>
                                 </thead>
@@ -255,8 +258,8 @@ export default function ComponentsPage() {
                                           ) : <span className="text-slate-300 text-xs">—</span>}
                                         </td>
                                         <td className="table-td text-right text-xs">
-                                          <span className="font-semibold text-brand-700">{scheme.achievedBeneficiaries}</span>
-                                          <span className="text-slate-400"> / {scheme.targetBeneficiaries}</span>
+                                          <span className="font-semibold text-brand-700">{scheme.approvedBeneficiaries ?? 0}</span>
+                                          <span className="text-slate-400"> / {scheme._count?.beneficiaries ?? 0}</span>
                                         </td>
                                         {canWrite && (
                                           <td className="table-td">

@@ -98,6 +98,8 @@ export interface Scheme {
   updatedAt: string;
   createdBy?: { fullName: string; email: string };
   _count?: { projects: number; beneficiaries: number };
+  /** Live approved-application count for this scheme (unlike achievedBeneficiaries, which the portal import never updates). */
+  approvedBeneficiaries?: number;
 }
 
 export interface CreateSchemeDto {

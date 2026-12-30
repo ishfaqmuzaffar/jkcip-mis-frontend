@@ -44,7 +44,7 @@ export default function SchemesPage() {
         {[
           { label: "Total Schemes", value: schemes.length, icon: FolderOpen, color: "text-brand-700", bg: "bg-brand-50" },
           { label: "Total Budget", value: formatCurrency(schemes.reduce((a, s) => a + s.budget, 0)), icon: Banknote, color: "text-blue-700", bg: "bg-blue-50" },
-          { label: "Beneficiaries Targeted", value: schemes.reduce((a, s) => a + s.targetBeneficiaries, 0).toLocaleString(), icon: Users, color: "text-purple-700", bg: "bg-purple-50" },
+          { label: "Linked Beneficiaries", value: schemes.reduce((a, s) => a + (s._count?.beneficiaries ?? 0), 0).toLocaleString(), icon: Users, color: "text-purple-700", bg: "bg-purple-50" },
         ].map((c) => {
           const Icon = c.icon;
           return (
@@ -102,7 +102,7 @@ export default function SchemesPage() {
               <th className="table-th">Status</th>
               <th className="table-th text-right">Budget</th>
               <th className="table-th">Utilization</th>
-              <th className="table-th text-right">Beneficiaries</th>
+              <th className="table-th text-right">Beneficiaries (Approved / Linked)</th>
               <th className="table-th">Created</th>
               {canWrite && <th className="table-th" />}
             </tr>
@@ -148,8 +148,8 @@ export default function SchemesPage() {
                       </div>
                     </td>
                     <td className="table-td text-right">
-                      <span className="text-brand-700 font-semibold">{s.achievedBeneficiaries}</span>
-                      <span className="text-slate-400"> / {s.targetBeneficiaries}</span>
+                      <span className="text-brand-700 font-semibold">{s.approvedBeneficiaries ?? 0}</span>
+                      <span className="text-slate-400"> / {s._count?.beneficiaries ?? 0}</span>
                     </td>
                     <td className="table-td text-slate-500 text-xs">{formatDate(s.createdAt)}</td>
                     {canWrite && (

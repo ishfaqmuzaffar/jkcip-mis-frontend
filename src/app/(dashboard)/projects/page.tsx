@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { projectsApi, schemesApi, getApiErrorMessage } from "@/lib/api";
 import { Project, CreateProjectDto, ProjectStatus } from "@/types";
@@ -13,8 +14,11 @@ import { useAuth } from "@/lib/auth";
 
 export default function ProjectsPage() {
   const { canWrite } = useAuth();
+  const searchParams = useSearchParams();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<ProjectStatus | "ALL">("ALL");
+  const [statusFilter, setStatusFilter] = useState<ProjectStatus | "ALL">(
+    (searchParams.get("status") as ProjectStatus) || "ALL",
+  );
   const [districtFilter, setDistrictFilter] = useState("ALL");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editItem, setEditItem] = useState<Project | null>(null);
