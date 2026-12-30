@@ -73,8 +73,9 @@ export default function LogframePage() {
   // only makes sense in the Full Logframe tree (the Overview cards don't show every indicator),
   // so jump straight there when it's present.
   const deepLinkIndicatorId = searchParams.get("indicator") ? Number(searchParams.get("indicator")) : null;
+  const deepLinkYear = searchParams.get("year") ? Number(searchParams.get("year")) : null;
   const [view, setView] = useState<"overview" | "monitor">(deepLinkIndicatorId ? "monitor" : "overview");
-  const [selectedYear, setSelectedYear] = useState(CURRENT_YEAR);
+  const [selectedYear, setSelectedYear] = useState(deepLinkYear ?? CURRENT_YEAR);
   const [autoSwitched, setAutoSwitched] = useState(false);
   const { canWrite } = useAuth();
 

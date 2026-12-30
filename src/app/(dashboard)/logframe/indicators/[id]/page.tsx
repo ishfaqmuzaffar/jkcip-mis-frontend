@@ -130,7 +130,7 @@ export default function IndicatorDetailPage({ params }: { params: { id: string }
             </p>
             <p className="text-xs text-slate-500 mt-0.5">{currentYear} achievement</p>
             {canWrite && (
-              <Link href={`/logframe?indicator=${indicator.id}`}
+              <Link href={`/logframe?indicator=${indicator.id}&year=${currentYear}`}
                 className="mt-2 inline-flex items-center gap-1 text-xs text-brand-700 hover:text-brand-800 font-medium">
                 <Edit2 className="w-3 h-3" /> Enter data
               </Link>
@@ -309,6 +309,7 @@ export default function IndicatorDetailPage({ params }: { params: { id: string }
                 {indicator.supportsYouthBreakdown && <th className="table-th text-right">Youth</th>}
                 <th className="table-th">Evidence</th>
                 <th className="table-th">Verified</th>
+                {canWrite && <th className="table-th"></th>}
               </tr>
             </thead>
             <tbody>
@@ -379,6 +380,15 @@ export default function IndicatorDetailPage({ params }: { params: { id: string }
                         <span className="badge bg-amber-50 text-amber-600 text-[10px]">Pending</span>
                       ) : <span className="text-slate-200">—</span>}
                     </td>
+                    {canWrite && (
+                      <td className="table-td">
+                        <Link href={`/logframe?indicator=${indicator.id}&year=${y}`}
+                          title={`${p ? "Edit" : "Enter"} ${y} progress`}
+                          className="flex items-center gap-1 text-[10px] font-medium text-slate-400 hover:text-brand-700 transition-colors whitespace-nowrap">
+                          <Edit2 className="w-3 h-3" /> {p ? "Edit" : "Enter"}
+                        </Link>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
