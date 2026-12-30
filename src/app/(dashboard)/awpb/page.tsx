@@ -245,7 +245,7 @@ function AWPBCreateDialog({ onClose }: { onClose: () => void }) {
 // ─── Detail Dialog ────────────────────────────────────────────────────────────
 function AWPBDetailDialog({ id, onClose, currentUser }: { id: number; onClose: () => void; currentUser: any }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"overview" | "lines" | "history">("overview");
+  const [tab, setTab] = useState<"overview" | "lines" | "physical" | "history">("overview");
   const [actionDialog, setActionDialog] = useState<"APPROVE" | "REJECT" | "RETURN" | null>(null);
   const [editingLines, setEditingLines] = useState(false);
   const [lines, setLines] = useState<ReturnType<typeof emptyLine>[]>([]);
@@ -415,6 +415,7 @@ function AWPBDetailDialog({ id, onClose, currentUser }: { id: number; onClose: (
           {[
             { id: "overview", label: "Overview" },
             { id: "lines", label: `Budget Lines (${awpb.lines?.length ?? 0})` },
+            { id: "physical", label: "Physical Progress" },
             { id: "history", label: `History (${awpb.history?.length ?? 0})` },
           ].map(t => (
             <button key={t.id} onClick={() => setTab(t.id as any)}
@@ -672,6 +673,71 @@ function AWPBDetailDialog({ id, onClose, currentUser }: { id: number; onClose: (
                   <Plus className="w-3.5 h-3.5" /> Add Activity Line
                 </button>
               )}
+            </div>
+          )}
+
+          {tab === "physical" && (
+            <div className="p-5">
+              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+                <p className="text-xs font-semibold text-slate-600">
+                  Physical Target vs. Achievement {awpb.physicalAsOfDate && (
+                    <span className="font-normal text-slate-400">— reported as of {formatDate(awpb.physicalAsOfDate)}</span>
+                  )}
+                </p>
+              </div>
+              {(() => {
+                const physicalLines = (awpb.lines || []).filter((l: any) => Number(l.quantity) > 0);
+                if (physicalLines.length === 0) {
+                  return <p className="text-center py-10 text-slate-400 text-sm">No physical targets on this AWPB yet.</p>;
+                }
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs border border-slate-200 rounded-xl overflow-hidden">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[10px]">
+                          <th className="table-th text-left min-w-[150px]">Activity</th>
+                          <th className="table-th text-left">Sub-component</th>
+                          <th className="table-th">Unit</th>
+                          <th className="table-th text-right">Target</th>
+                          <th className="table-th text-right bg-green-50/50">Achieved</th>
+                          <th className="table-th text-right bg-green-50/50">%</th>
+                          <th className="table-th text-right">Kashmir</th>
+                          <th className="table-th text-right">Jammu</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {physicalLines.map((line: any) => {
+                          const quarters = [line.q1Achieved, line.q2Achieved, line.q3Achieved, line.q4Achieved];
+                          const reported = quarters.some((q) => q !== null && q !== undefined);
+                          const achieved = reported ? quarters.reduce((s: number, q: any) => s + (Number(q) || 0), 0) : null;
+                          const pct = achieved !== null && Number(line.quantity) > 0 ? (achieved / Number(line.quantity)) * 100 : null;
+                          const pctColor = pct === null ? "text-slate-400" : pct >= 75 ? "text-green-700" : pct >= 40 ? "text-amber-700" : "text-red-600";
+                          const hasRegional = line.kashmirAchieved !== null && line.kashmirAchieved !== undefined
+                            || line.jammuAchieved !== null && line.jammuAchieved !== undefined;
+                          return (
+                            <tr key={line.id} className="border-b border-slate-50 hover:bg-slate-50/40">
+                              <td className="table-td font-medium text-slate-800">{line.activityName}</td>
+                              <td className="table-td text-slate-500 text-[10px]">{line.subComponent?.code ?? "—"}</td>
+                              <td className="table-td text-slate-500">{line.unit ?? "—"}</td>
+                              <td className="table-td text-right">{line.quantity}</td>
+                              <td className="table-td text-right font-semibold bg-green-50/10">{achieved === null ? "—" : achieved}</td>
+                              <td className={cn("table-td text-right font-semibold bg-green-50/10", pctColor)}>
+                                {pct === null ? "—" : `${pct.toFixed(0)}%`}
+                              </td>
+                              <td className="table-td text-right text-slate-500">
+                                {hasRegional ? (line.kashmirAchieved ?? "—") : "—"}
+                              </td>
+                              <td className="table-td text-right text-slate-500">
+                                {hasRegional ? (line.jammuAchieved ?? "—") : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
