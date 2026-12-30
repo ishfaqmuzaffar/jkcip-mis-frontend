@@ -45,28 +45,47 @@ export default function BeneficiariesPage() {
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [districtFilter, setDistrictFilter] = useState("ALL");
+  const [componentFilter, setComponentFilter] = useState(searchParams.get("componentId") || "ALL");
+  const [subComponentFilter, setSubComponentFilter] = useState(searchParams.get("subComponentId") || "ALL");
+  const [schemeFilter, setSchemeFilter] = useState(searchParams.get("schemeId") || "ALL");
   const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const [importOpen, setImportOpen] = useState(false);
   const queryClient = useQueryClient();
 
+  const { data: components = [] } = useQuery({
+    queryKey: ["components-full"],
+    queryFn: () => api.get("/components").then(r => r.data as any[]),
+  });
+  const selectedComponent = components.find((c: any) => String(c.id) === componentFilter);
+  const subComponentOptions = selectedComponent
+    ? selectedComponent.subComponents
+    : components.flatMap((c: any) => c.subComponents);
+  const selectedSubComponent = subComponentOptions.find((sc: any) => String(sc.id) === subComponentFilter);
+  const schemeOptions = selectedSubComponent
+    ? selectedSubComponent.schemes
+    : subComponentOptions.flatMap((sc: any) => sc.schemes);
+
   // Search runs on the server, so wait for a pause in typing before querying.
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search.trim()), 350);
     return () => clearTimeout(t);
   }, [search]);
-  useEffect(() => { setPage(1); }, [debouncedSearch, statusFilter, districtFilter]);
+  useEffect(() => { setPage(1); }, [debouncedSearch, statusFilter, districtFilter, componentFilter, subComponentFilter, schemeFilter]);
 
   // The register is far too large to load at once: fetch one page at a time.
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ["beneficiaries", { page, search: debouncedSearch, statusFilter, districtFilter }],
+    queryKey: ["beneficiaries", { page, search: debouncedSearch, statusFilter, districtFilter, componentFilter, subComponentFilter, schemeFilter }],
     queryFn: () => api.get("/beneficiaries", {
       params: {
         page, pageSize: PAGE_SIZE,
         search: debouncedSearch || undefined,
         applicationStatus: statusFilter === "ALL" ? undefined : statusFilter,
         district: districtFilter === "ALL" ? undefined : districtFilter,
+        componentId: componentFilter === "ALL" ? undefined : componentFilter,
+        subComponentId: subComponentFilter === "ALL" ? undefined : subComponentFilter,
+        schemeId: schemeFilter === "ALL" ? undefined : schemeFilter,
       },
     }).then(r => r.data as { items: any[]; total: number; page: number; pageSize: number }),
     placeholderData: (prev) => prev,
@@ -137,6 +156,30 @@ export default function BeneficiariesPage() {
           <select className="form-select w-auto py-1.5 text-sm" value={districtFilter} onChange={e => setDistrictFilter(e.target.value)}>
             <option value="ALL">All Districts</option>
             {DISTRICTS_JK.map(d => <option key={d}>{d}</option>)}
+          </select>
+          <select
+            className="form-select w-auto py-1.5 text-sm"
+            value={componentFilter}
+            onChange={e => { setComponentFilter(e.target.value); setSubComponentFilter("ALL"); setSchemeFilter("ALL"); }}
+          >
+            <option value="ALL">All Components</option>
+            {components.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <select
+            className="form-select w-auto py-1.5 text-sm"
+            value={subComponentFilter}
+            onChange={e => { setSubComponentFilter(e.target.value); setSchemeFilter("ALL"); }}
+          >
+            <option value="ALL">All Sub-components</option>
+            {subComponentOptions.map((sc: any) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
+          </select>
+          <select
+            className="form-select w-auto py-1.5 text-sm"
+            value={schemeFilter}
+            onChange={e => setSchemeFilter(e.target.value)}
+          >
+            <option value="ALL">All Activities</option>
+            {schemeOptions.map((s: any) => <option key={s.id} value={s.id}>{s.title}</option>)}
           </select>
         </div>
         {canWrite && (

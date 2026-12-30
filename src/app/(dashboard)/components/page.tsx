@@ -1,12 +1,13 @@
 "use client";
-import { useState } from "react";
+import { useState, Fragment } from "react";
+import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, schemesApi, getApiErrorMessage } from "@/lib/api";
 import { formatCurrency, formatNumber, budgetUtilization, cn } from "@/lib/utils";
 import {
   ChevronDown, ChevronRight, Plus, Edit2, Layers, FolderOpen,
   Tag, Users, Banknote, TrendingUp, X, Save, CheckCircle2,
-  AlertCircle,
+  AlertCircle, ArrowUpRight,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/lib/auth";
@@ -34,6 +35,8 @@ export default function ComponentsPage() {
   const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [expandedSub, setExpandedSub] = useState<Record<number, boolean>>({});
+  const [expandedScheme, setExpandedScheme] = useState<Record<number, boolean>>({});
+  const toggleScheme = (id: number) => setExpandedScheme(p => ({ ...p, [id]: !p[id] }));
   const [addSchemeDialog, setAddSchemeDialog] = useState<{ subComponentId: number; subComponentName: string } | null>(null);
   const [editScheme, setEditScheme] = useState<Scheme | null>(null);
 
@@ -234,9 +237,24 @@ export default function ComponentsPage() {
                                       DRAFT: "bg-slate-100 text-slate-600",
                                       CLOSED: "bg-red-100 text-red-700",
                                     };
+                                    const isSchemeExpanded = expandedScheme[scheme.id] ?? false;
                                     return (
-                                      <tr key={scheme.id} className="hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0">
-                                        <td className="table-td font-medium text-slate-800">{scheme.title}</td>
+                                      <Fragment key={scheme.id}>
+                                      <tr
+                                        onClick={() => toggleScheme(scheme.id)}
+                                        className={cn(
+                                          "hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0 cursor-pointer",
+                                          isSchemeExpanded && "bg-brand-50/40",
+                                        )}
+                                      >
+                                        <td className="table-td font-medium text-slate-800">
+                                          <div className="flex items-center gap-1.5">
+                                            {isSchemeExpanded
+                                              ? <ChevronDown className="w-3.5 h-3.5 text-brand-600 flex-shrink-0" />
+                                              : <ChevronRight className="w-3.5 h-3.5 text-slate-300 flex-shrink-0" />}
+                                            {scheme.title}
+                                          </div>
+                                        </td>
                                         <td className="table-td font-mono text-xs text-slate-500">{scheme.code}</td>
                                         <td className="table-td text-xs text-slate-600">{scheme.department}</td>
                                         <td className="table-td">
@@ -264,13 +282,21 @@ export default function ComponentsPage() {
                                         {canWrite && (
                                           <td className="table-td">
                                             <button
-                                              onClick={() => setEditScheme(scheme)}
+                                              onClick={e => { e.stopPropagation(); setEditScheme(scheme); }}
                                               className="btn-ghost text-xs py-1">
                                               <Edit2 className="w-3 h-3" />
                                             </button>
                                           </td>
                                         )}
                                       </tr>
+                                      {isSchemeExpanded && (
+                                        <tr className="border-b border-slate-50 last:border-0">
+                                          <td colSpan={canWrite ? 8 : 7} className="bg-slate-50/60 p-0">
+                                            <SchemeDetail scheme={scheme} />
+                                          </td>
+                                        </tr>
+                                      )}
+                                      </Fragment>
                                     );
                                   })}
                                 </tbody>
@@ -330,6 +356,74 @@ export default function ComponentsPage() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+// ─── Scheme Detail (accordion) ─────────────────────────────────────────────────
+type SchemeStats = {
+  total: number; approved: number; pending: number; reverted: number;
+  sc: number; st: number; obc: number; phh: number; general: number;
+};
+
+function SchemeDetail({ scheme }: { scheme: Scheme }) {
+  const { data: stats, isLoading } = useQuery<SchemeStats>({
+    queryKey: ["scheme-stats", scheme.id],
+    queryFn: () => api.get(`/schemes/${scheme.id}/stats`).then(r => r.data as SchemeStats),
+  });
+
+  if (isLoading || !stats) {
+    return (
+      <div className="px-10 py-4 flex items-center gap-2 text-xs text-slate-400">
+        <div className="w-3.5 h-3.5 border-2 border-brand-300 border-t-transparent rounded-full animate-spin" />
+        Loading scheme data…
+      </div>
+    );
+  }
+
+  const tiles = [
+    { label: "Total Applications", value: stats.total, icon: Users, color: "text-brand-700", bg: "bg-brand-50" },
+    { label: "Approved", value: stats.approved, icon: CheckCircle2, color: "text-green-700", bg: "bg-green-50" },
+    { label: "Pending", value: stats.pending, icon: Tag, color: "text-amber-700", bg: "bg-amber-50" },
+    { label: "Reverted", value: stats.reverted, icon: AlertCircle, color: "text-red-700", bg: "bg-red-50" },
+  ];
+  const categories = [
+    { label: "SC", value: stats.sc }, { label: "ST", value: stats.st },
+    { label: "OBC", value: stats.obc }, { label: "PHH", value: stats.phh },
+    { label: "General", value: stats.general },
+  ];
+
+  return (
+    <div className="px-10 py-4 space-y-3">
+      <div className="grid grid-cols-4 gap-3">
+        {tiles.map(t => {
+          const Icon = t.icon;
+          return (
+            <div key={t.label} className={cn("rounded-lg p-2.5 flex items-center gap-2", t.bg)}>
+              <Icon className={cn("w-3.5 h-3.5 flex-shrink-0", t.color)} />
+              <div>
+                <p className={cn("text-sm font-bold font-display leading-tight", t.color)}>{formatNumber(t.value)}</p>
+                <p className="text-[10px] text-slate-500">{t.label}</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3 flex-wrap">
+          {categories.map(c => (
+            <span key={c.label} className="text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">{formatNumber(c.value)}</span> {c.label}
+            </span>
+          ))}
+        </div>
+        <Link
+          href={`/beneficiaries?schemeId=${scheme.id}`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline flex-shrink-0"
+        >
+          View all beneficiaries <ArrowUpRight className="w-3 h-3" />
+        </Link>
+      </div>
     </div>
   );
 }
