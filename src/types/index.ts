@@ -42,6 +42,7 @@ export interface User {
   lockedUntil?: string | null;
   createdAt: string;
   updatedAt?: string;
+  mfaEnabled?: boolean;
 }
 
 export type AccessLevel = "PMU" | "PIU" | "DISTRICT" | "FIELD";
@@ -78,6 +79,50 @@ export interface AuditEntry {
 export interface AuthResponse {
   access_token: string;
   user?: User;
+}
+
+/** The two shapes POST /auth/login can return. */
+export interface LoginResult {
+  mfaRequired?: boolean;
+  mfaToken?: string;
+  accessToken?: string;
+  access_token?: string;
+  user?: User;
+}
+
+// ─── SECAP ────────────────────────────────────────────────────────────────────
+export type SecapRiskLevel = "LOW" | "MODERATE" | "SUBSTANTIAL" | "HIGH";
+export type SecapStatus = "SCREENED" | "MITIGATION_IN_PROGRESS" | "MONITORING" | "CLOSED";
+
+export interface SecapScreening {
+  id: number;
+  riskCategory: SecapRiskLevel;
+  climateRiskCategory: SecapRiskLevel;
+  status: SecapStatus;
+  environmentalRisks?: string | null;
+  socialRisks?: string | null;
+  mitigationMeasures?: string | null;
+  esmpRequired: boolean;
+  fpicRequired: boolean;
+  monitoringRemarks?: string | null;
+  screeningDate: string;
+  lastMonitoredAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  projectId: number;
+  screenedById?: number | null;
+  project?: { id: number; name: string; code: string; district?: string | null; block?: string | null; village?: string | null; department: string };
+  screenedBy?: { id: number; fullName: string } | null;
+}
+
+export interface SecapSummary {
+  totalProjectCount: number;
+  screenedProjectCount: number;
+  unscreenedProjectCount: number;
+  byRisk: Record<SecapRiskLevel, number>;
+  byStatus: Record<SecapStatus, number>;
+  esmpRequired: number;
+  fpicRequired: number;
 }
 
 // ─── Schemes ──────────────────────────────────────────────────────────────────

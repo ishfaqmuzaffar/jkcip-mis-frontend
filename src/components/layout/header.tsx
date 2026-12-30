@@ -33,6 +33,7 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   "/map": { title: "GIS", subtitle: "Map, duplicate-investment check and GPS quality" },
   "/reports": { title: "Reports", subtitle: "Standard JKCIP reports and exports" },
   "/awpb": { title: "AWPB", subtitle: "Annual Work Plan & Budget workflow" },
+  "/profile": { title: "My Profile", subtitle: "Account details, password and two-factor authentication" },
 };
 
 export function Header() {

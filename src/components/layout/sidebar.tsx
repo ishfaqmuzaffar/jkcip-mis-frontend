@@ -91,7 +91,7 @@ export function Sidebar() {
 
       {/* User info + logout */}
       <div className="px-3 py-4 border-t border-white/10">
-        <div className="flex items-center gap-3 px-3 py-2 mb-2">
+        <Link href="/profile" className="flex items-center gap-3 px-3 py-2 mb-2 rounded-lg hover:bg-white/10 transition-colors">
           <div className="w-8 h-8 rounded-full bg-brand-600 flex items-center justify-center flex-shrink-0">
             <span className="text-white text-xs font-semibold">
               {user?.fullName?.charAt(0)?.toUpperCase() ?? "U"}
@@ -103,7 +103,7 @@ export function Sidebar() {
               {user?.role?.replace(/_/g, " ") ?? ""}
             </p>
           </div>
-        </div>
+        </Link>
         <button
           onClick={logout}
           className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-white/50 hover:text-white/90 hover:bg-white/10 text-xs font-medium transition-all"

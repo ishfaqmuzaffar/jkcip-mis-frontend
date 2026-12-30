@@ -1,14 +1,19 @@
 "use client";
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { User, UserRole } from "@/types";
-import { authApi } from "@/lib/api";
+import { authApi, mfaApi } from "@/lib/api";
+
+/** Normal sign-in result: the session is live. MFA result: a second step is needed. */
+export type LoginOutcome = { mfaRequired: false } | { mfaRequired: true; mfaToken: string };
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<LoginOutcome>;
+  /** Completes login after the MFA step, mirroring login()'s post-success logic. */
+  verifyMfa: (mfaToken: string, code: string) => Promise<void>;
   logout: () => void;
   /** Stores a new token (after a password change) and reloads the profile. */
   replaceToken: (token: string) => Promise<void>;
@@ -47,28 +52,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(false);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const response = await authApi.login(email, password);
-    // Handle all common NestJS token field names
-    const access_token = (response as any).access_token || (response as any).accessToken || (response as any).token || (response as any).jwt;
-
-    if (!access_token) throw new Error("No token received from server");
+  const completeSession = useCallback(async (access_token: string, fallbackUser?: User) => {
     localStorage.setItem("jkcip_token", access_token);
     setToken(access_token);
-
-    // Fetch profile
     try {
       const profile = await authApi.me();
       localStorage.setItem("jkcip_user", JSON.stringify(profile));
       setUser(profile);
     } catch {
       // If /auth/me fails, try to use user from login response
-      if (response.user) {
-        localStorage.setItem("jkcip_user", JSON.stringify(response.user));
-        setUser(response.user);
+      if (fallbackUser) {
+        localStorage.setItem("jkcip_user", JSON.stringify(fallbackUser));
+        setUser(fallbackUser);
       }
     }
   }, []);
+
+  const login = useCallback(async (email: string, password: string): Promise<LoginOutcome> => {
+    const response = await authApi.login(email, password);
+    if ((response as any).mfaRequired) {
+      return { mfaRequired: true, mfaToken: (response as any).mfaToken };
+    }
+    // Handle all common NestJS token field names
+    const access_token = (response as any).access_token || (response as any).accessToken || (response as any).token || (response as any).jwt;
+    if (!access_token) throw new Error("No token received from server");
+    await completeSession(access_token, response.user);
+    return { mfaRequired: false };
+  }, [completeSession]);
+
+  const verifyMfa = useCallback(async (mfaToken: string, code: string) => {
+    const { accessToken } = await mfaApi.verifyLogin(mfaToken, code);
+    await completeSession(accessToken);
+  }, [completeSession]);
 
   const replaceToken = useCallback(async (newToken: string) => {
     localStorage.setItem("jkcip_token", newToken);
@@ -106,6 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         isAuthenticated: !!token && !!user,
         login,
+        verifyMfa,
         logout,
         replaceToken,
         hasRole,

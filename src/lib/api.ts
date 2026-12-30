@@ -29,6 +29,8 @@ import {
   OutcomePerformance,
   Project,
   Scheme,
+  SecapScreening,
+  SecapSummary,
   UpdateApprovalStatusDto,
   UpsertProgressDto,
   User,
@@ -58,9 +60,10 @@ function createApiClient(): AxiosInstance {
   client.interceptors.response.use(
     (response) => response,
     (error: AxiosError) => {
-      // A failed sign-in is also a 401; let the login page show its message
-      // (e.g. the lockout notice) instead of reloading.
-      const isLogin = (error.config?.url ?? "").includes("/auth/login");
+      // A failed sign-in (or a wrong MFA code) is also a 401; let the login page
+      // show its message (e.g. the lockout notice) instead of reloading.
+      const url = error.config?.url ?? "";
+      const isLogin = url.includes("/auth/login") || url.includes("/auth/mfa/verify-login");
       if (error.response?.status === 401 && !isLogin && typeof window !== "undefined") {
         localStorage.removeItem("jkcip_token");
         localStorage.removeItem("jkcip_user");
@@ -87,6 +90,46 @@ export const authApi = {
   },
   me: async (): Promise<User> => {
     const { data } = await api.get<User>("/auth/me");
+    return data;
+  },
+};
+
+// ─── MFA ──────────────────────────────────────────────────────────────────────
+export const mfaApi = {
+  setup: async (): Promise<{ secret: string; qrDataUrl: string }> => {
+    const { data } = await api.post("/auth/mfa/setup");
+    return data;
+  },
+  confirmSetup: async (code: string): Promise<{ backupCodes: string[] }> => {
+    const { data } = await api.post("/auth/mfa/confirm-setup", { code });
+    return data;
+  },
+  disable: async (password: string, code: string): Promise<{ message: string }> => {
+    const { data } = await api.post("/auth/mfa/disable", { password, code });
+    return data;
+  },
+  verifyLogin: async (mfaToken: string, code: string): Promise<{ accessToken: string }> => {
+    const { data } = await api.post("/auth/mfa/verify-login", { mfaToken, code });
+    return data;
+  },
+};
+
+// ─── SECAP ────────────────────────────────────────────────────────────────────
+export const secapApi = {
+  summary: async (): Promise<SecapSummary> => {
+    const { data } = await api.get<SecapSummary>("/secap/summary");
+    return data;
+  },
+  findAll: async (): Promise<SecapScreening[]> => {
+    const { data } = await api.get<SecapScreening[]>("/secap");
+    return data;
+  },
+  findByProject: async (projectId: number): Promise<SecapScreening | null> => {
+    const { data } = await api.get<SecapScreening | null>(`/secap/project/${projectId}`);
+    return data;
+  },
+  upsert: async (projectId: number, dto: Partial<SecapScreening>): Promise<SecapScreening> => {
+    const { data } = await api.put<SecapScreening>(`/secap/project/${projectId}`, dto);
     return data;
   },
 };
