@@ -105,6 +105,41 @@ export const dashboardApi = {
     const { data } = await api.get("/dashboard/activity");
     return data;
   },
+  getRoleWidgets: async (): Promise<RoleWidgets> => {
+    const { data } = await api.get<RoleWidgets>("/dashboard/role");
+    return data;
+  },
+};
+
+// ─── Role-specific dashboard widgets ─────────────────────────────────────────
+export type AwpbStatusSummary = { status: string; label: string; count: number; totalBudget: number };
+export type PendingApprovalSummary = {
+  id: number; title: string; referenceNo: string; department: string;
+  priority: string; dueDate: string | null; createdAt: string;
+};
+export type DataQualitySummary = {
+  total: number; noGps: number; placeholder: number; crowded: number; crowdedSpots: number;
+  farFromBlock: number; farKm: number; hotspotMin: number;
+};
+export type DuplicateSummary = {
+  sameScheme: number; sameSchemeExtra: number; multiScheme: number;
+  sameSite: number; sameSiteMeetingPoints: number; radius: number; meetingPointMin: number;
+};
+export type MyEntriesSummary = {
+  last7Days: number; last30Days: number; missingGps: number; missingPhone: number;
+  recent: {
+    id: number; fullName: string; uhid: string | null; referenceNumber: string;
+    applicationStatus: string; createdAt: string; district: string | null; village: string | null;
+  }[];
+};
+export type RoleWidgets = {
+  accessLevel: "PMU" | "PIU" | "DISTRICT" | "FIELD";
+  scopeLabel: string;
+  awpb: AwpbStatusSummary[];
+  pendingApprovals: PendingApprovalSummary[];
+  dataQuality: DataQualitySummary | null;
+  duplicates: DuplicateSummary | null;
+  myEntries: MyEntriesSummary | null;
 };
 
 // ─── Schemes ──────────────────────────────────────────────────────────────────

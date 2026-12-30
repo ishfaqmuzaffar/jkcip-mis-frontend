@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, getApiErrorMessage } from "@/lib/api";
 import { formatDate, formatNumber, DISTRICTS_JK, cn } from "@/lib/utils";
@@ -38,8 +39,10 @@ const CSV_HEADERS = [
 
 export default function BeneficiariesPage() {
   const { canWrite } = useAuth();
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get("search") || "";
+  const [search, setSearch] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [districtFilter, setDistrictFilter] = useState("ALL");
   const [page, setPage] = useState(1);

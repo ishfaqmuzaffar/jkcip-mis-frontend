@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { dashboardApi, logframeApi } from "@/lib/api";
-import { formatNumber, formatPercent, progressColor } from "@/lib/utils";
+import { formatNumber, formatPercent, formatCurrency, formatDate, getPriorityMeta, progressColor } from "@/lib/utils";
 import {
   BarChart,
   Bar,
@@ -28,6 +28,8 @@ import {
   Target,
   Activity,
   ArrowUpRight,
+  AlertTriangle,
+  UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +55,11 @@ export default function DashboardPage() {
   const { data: outcomes } = useQuery({
     queryKey: ["outcome-performance"],
     queryFn: () => logframeApi.getOutcomePerformance(),
+  });
+
+  const { data: roleWidgets } = useQuery({
+    queryKey: ["dashboard-role-widgets"],
+    queryFn: dashboardApi.getRoleWidgets,
   });
 
   const statCards = [
@@ -174,6 +181,135 @@ export default function DashboardPage() {
           );
         })}
       </div>
+
+      {/* My Recent Entries — FIELD tier only (backend returns this only for FIELD users) */}
+      {roleWidgets?.myEntries && (
+        <div className="card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <Link href="/beneficiaries" className="group">
+              <h3 className="font-semibold text-slate-800 group-hover:text-brand-700 transition-colors inline-flex items-center gap-1">
+                My Recent Entries
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-brand-600 transition-colors" />
+              </h3>
+              <p className="text-xs text-slate-500">Beneficiaries you've registered</p>
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+            {[
+              { label: "Added (7 days)", value: roleWidgets.myEntries.last7Days, color: "text-brand-700", bg: "bg-brand-50" },
+              { label: "Added (30 days)", value: roleWidgets.myEntries.last30Days, color: "text-blue-700", bg: "bg-blue-50" },
+              { label: "Missing GPS", value: roleWidgets.myEntries.missingGps, color: "text-saffron-700", bg: "bg-saffron-50" },
+              { label: "Missing Phone", value: roleWidgets.myEntries.missingPhone, color: "text-red-700", bg: "bg-red-50" },
+            ].map((t) => (
+              <div key={t.label} className={cn("rounded-xl p-3", t.bg)}>
+                <p className={cn("text-xl font-bold font-display", t.color)}>{formatNumber(t.value)}</p>
+                <p className="text-[11px] text-slate-600">{t.label}</p>
+              </div>
+            ))}
+          </div>
+          {roleWidgets.myEntries.recent.length > 0 ? (
+            <div className="space-y-1">
+              {roleWidgets.myEntries.recent.map((b) => (
+                <Link
+                  key={b.id}
+                  href={`/beneficiaries?search=${encodeURIComponent(b.uhid || b.referenceNumber)}`}
+                  className="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-slate-50 transition-colors text-sm"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <UserPlus className="w-3.5 h-3.5 text-slate-300 flex-shrink-0" />
+                    <span className="font-medium text-slate-800 truncate">{b.fullName}</span>
+                    <span className="text-slate-400 text-xs">{b.village || b.district || ""}</span>
+                  </div>
+                  <span className="text-xs text-slate-400 flex-shrink-0">{formatDate(b.createdAt)}</span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400 text-center py-4">No entries yet — start registering beneficiaries.</p>
+          )}
+        </div>
+      )}
+
+      {/* Role widgets — AWPB pipeline, pending approvals, data quality (not shown for FIELD) */}
+      {roleWidgets && (roleWidgets.awpb.length > 0 || roleWidgets.pendingApprovals.length > 0 || roleWidgets.dataQuality) && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {roleWidgets.awpb.length > 0 && (
+            <div className="card p-5">
+              <Link href="/awpb" className="group">
+                <h3 className="font-semibold text-slate-800 group-hover:text-brand-700 transition-colors inline-flex items-center gap-1">
+                  AWPB Pipeline
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-brand-600 transition-colors" />
+                </h3>
+                <p className="text-xs text-slate-500 mb-3">{roleWidgets.scopeLabel}</p>
+              </Link>
+              <div className="space-y-2">
+                {roleWidgets.awpb.map((a) => (
+                  <div key={a.status} className="flex items-center justify-between text-sm">
+                    <span className="text-slate-600">{a.label}</span>
+                    <span className="font-medium text-slate-800">
+                      {a.count} <span className="text-slate-400 font-normal">· {formatCurrency(a.totalBudget)}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="card p-5">
+            <Link href="/approvals?status=PENDING" className="group">
+              <h3 className="font-semibold text-slate-800 group-hover:text-brand-700 transition-colors inline-flex items-center gap-1">
+                Pending Approvals
+                <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-brand-600 transition-colors" />
+              </h3>
+              <p className="text-xs text-slate-500 mb-3">Needing your sign-off</p>
+            </Link>
+            {roleWidgets?.pendingApprovals.length ? (
+              <div className="space-y-2">
+                {roleWidgets.pendingApprovals.map((a) => {
+                  const meta = getPriorityMeta(a.priority as any);
+                  return (
+                    <Link
+                      key={a.id}
+                      href="/approvals?status=PENDING"
+                      className="flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors rounded-lg px-1.5 py-1 -mx-1.5"
+                    >
+                      <span className="text-sm text-slate-700 truncate">{a.title}</span>
+                      <span className={cn("badge text-[10px] flex-shrink-0", meta.color)}>{meta.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-400 text-center py-4">Nothing pending</p>
+            )}
+          </div>
+
+          {roleWidgets.dataQuality && (
+            <div className="card p-5">
+              <Link href="/map?tab=gps" className="group">
+                <h3 className="font-semibold text-slate-800 group-hover:text-brand-700 transition-colors inline-flex items-center gap-1">
+                  Data Quality
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-brand-600 transition-colors" />
+                </h3>
+                <p className="text-xs text-slate-500 mb-3">GPS capture &amp; duplicate checks</p>
+              </Link>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { label: "No GPS", value: roleWidgets.dataQuality.noGps },
+                  { label: "Crowded spots", value: roleWidgets.dataQuality.crowdedSpots },
+                  { label: `Far (>${roleWidgets.dataQuality.farKm}km)`, value: roleWidgets.dataQuality.farFromBlock },
+                  { label: "Multi-scheme dup.", value: roleWidgets.duplicates?.multiScheme ?? 0 },
+                ].map((t) => (
+                  <Link key={t.label} href="/map?tab=duplicates" className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-brand-700">
+                    <AlertTriangle className="w-3 h-3 text-saffron-500 flex-shrink-0" />
+                    <span className="font-semibold text-slate-800">{formatNumber(t.value)}</span> {t.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Charts row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

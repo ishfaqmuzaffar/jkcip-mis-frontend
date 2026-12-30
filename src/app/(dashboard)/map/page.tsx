@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   ChevronRight, Copy, Crosshair, Layers, LocateFixed, MapPin, Navigation, SatelliteDish, ScanSearch, X,
@@ -20,8 +21,9 @@ export default function GisPage() {
   const { user } = useAuth();
   const districtLocked = user?.accessLevel === "DISTRICT" || user?.accessLevel === "FIELD";
   const mapRef = useRef<GisMapHandle>(null);
+  const searchParams = useSearchParams();
 
-  const [tab, setTab] = useState<Tab>("map");
+  const [tab, setTab] = useState<Tab>((searchParams.get("tab") as Tab) || "map");
   const [district, setDistrict] = useState<string>("");
   const [block, setBlock] = useState<string>("");
   const [schemeId, setSchemeId] = useState<string>("");
