@@ -392,3 +392,28 @@ export const gisApi = {
   far: async (p: GisFilterParams & { page?: number; pageSize?: number }) =>
     (await api.get<{ total: number; items: GisFarItem[] }>("/gis/gps-quality/far", { params: clean(p) })).data,
 };
+
+// ─── Reports ────────────────────────────────────────────────────────────────
+export type ReportTypeMeta = {
+  id: string;
+  title: string;
+  subtitle: string;
+  frequency: "MONTHLY" | "QUARTERLY" | "ANNUAL" | "SNAPSHOT";
+};
+export type ReportKpi = { label: string; value: number | string; format?: "number" | "currency" | "percent" | "text" };
+export type ReportTable = { title: string; columns: string[]; rows: (string | number | boolean | null)[][] };
+export type ReportSection = { title: string; kpis?: ReportKpi[]; table?: ReportTable };
+export type ReportResult = {
+  reportType: string;
+  title: string;
+  periodLabel: string;
+  scopeLabel: string;
+  generatedAt: string;
+  sections: ReportSection[];
+};
+
+export const reportsApi = {
+  types: async (): Promise<ReportTypeMeta[]> => (await api.get<ReportTypeMeta[]>("/reports/types")).data,
+  generate: async (type: string, params: { year: number; month?: number; quarter?: number }): Promise<ReportResult> =>
+    (await api.get<ReportResult>(`/reports/${type}`, { params: clean(params) })).data,
+};
