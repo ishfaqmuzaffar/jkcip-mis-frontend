@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, logframeApi, getApiErrorMessage } from "@/lib/api";
 import { LogframeNode, Indicator, UpsertProgressDto } from "@/types";
@@ -52,9 +53,27 @@ function getIndicatorStats(indicator: Indicator, year: number) {
   return { prog, prevProg, result, target, pct, hasData: result !== null };
 }
 
+/** Node ids from the root down to (and including) the node holding this indicator, plus
+ * the indicator itself — so the Full Logframe tree can expand straight to it. */
+function findIndicatorPath(nodes: LogframeNode[], indicatorId: number): { ancestorIds: number[]; indicator: Indicator } | null {
+  for (const node of nodes) {
+    const found = node.indicators.find(i => i.id === indicatorId);
+    if (found) return { ancestorIds: [node.id], indicator: found };
+    const inChild = findIndicatorPath(node.children, indicatorId);
+    if (inChild) return { ancestorIds: [node.id, ...inChild.ancestorIds], indicator: inChild.indicator };
+  }
+  return null;
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function LogframePage() {
-  const [view, setView] = useState<"overview" | "monitor">("overview");
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  // "Enter data" on an indicator's detail page links here as /logframe?indicator=<id> — that
+  // only makes sense in the Full Logframe tree (the Overview cards don't show every indicator),
+  // so jump straight there when it's present.
+  const deepLinkIndicatorId = searchParams.get("indicator") ? Number(searchParams.get("indicator")) : null;
+  const [view, setView] = useState<"overview" | "monitor">(deepLinkIndicatorId ? "monitor" : "overview");
   const [selectedYear, setSelectedYear] = useState(CURRENT_YEAR);
   const [autoSwitched, setAutoSwitched] = useState(false);
   const { canWrite } = useAuth();
@@ -81,11 +100,15 @@ export default function LogframePage() {
     return latest || CURRENT_YEAR - 1;
   }
 
-  // Auto-switch to the latest data year once tree loads, if current year has no data
+  // Auto-switch to the latest data year once tree loads, if current year has no data —
+  // skipped when deep-linking to a specific indicator, since the user came from a page
+  // showing that exact year and probably wants to enter data for it, not jump away.
   if (!isLoading && !autoSwitched && tree.length > 0) {
-    const latestYear = getLatestDataYear(tree);
-    if (latestYear !== selectedYear) {
-      setSelectedYear(latestYear);
+    if (!deepLinkIndicatorId) {
+      const latestYear = getLatestDataYear(tree);
+      if (latestYear !== selectedYear) {
+        setSelectedYear(latestYear);
+      }
     }
     setAutoSwitched(true);
   }
@@ -182,7 +205,13 @@ export default function LogframePage() {
       ) : view === "overview" ? (
         <OverviewView outcomes={outcomes} selectedYear={selectedYear} canWrite={canWrite} />
       ) : (
-        <MonitorView tree={tree} selectedYear={selectedYear} canWrite={canWrite} />
+        <MonitorView
+          tree={tree}
+          selectedYear={selectedYear}
+          canWrite={canWrite}
+          deepLinkIndicatorId={deepLinkIndicatorId}
+          onDeepLinkHandled={() => router.replace("/logframe")}
+        />
       )}
     </div>
   );
@@ -358,12 +387,28 @@ function IndicatorMiniTable({ indicators, year, nodeLabel, canWrite }: {
 }
 
 // ─── Monitor: Full logframe table ─────────────────────────────────────────────
-function MonitorView({ tree, selectedYear, canWrite }: {
+function MonitorView({ tree, selectedYear, canWrite, deepLinkIndicatorId, onDeepLinkHandled }: {
   tree: LogframeNode[]; selectedYear: number; canWrite: boolean;
+  deepLinkIndicatorId?: number | null; onDeepLinkHandled?: () => void;
 }) {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ON_TARGET" | "OFF_TRACK" | "NO_DATA">("ALL");
   const [progressDialog, setProgressDialog] = useState<Indicator | null>(null);
+  const handledDeepLink = useRef(false);
+
+  // Arriving via "Enter data" on an indicator's detail page (?indicator=<id>): expand the
+  // tree down to it and open the same entry dialog the pencil icon opens, instead of
+  // landing on an unfiltered tree with no indication of where that indicator even is.
+  useEffect(() => {
+    if (!deepLinkIndicatorId || handledDeepLink.current || tree.length === 0) return;
+    const found = findIndicatorPath(tree, deepLinkIndicatorId);
+    if (found) {
+      setExpanded(prev => new Set([...Array.from(prev), ...found.ancestorIds]));
+      if (canWrite) setProgressDialog(found.indicator);
+      handledDeepLink.current = true;
+      onDeepLinkHandled?.();
+    }
+  }, [tree, deepLinkIndicatorId, canWrite, onDeepLinkHandled]);
 
   const toggleNode = (id: number) => {
     setExpanded(prev => {
