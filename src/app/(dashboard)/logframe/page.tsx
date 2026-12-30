@@ -146,19 +146,26 @@ export default function LogframePage() {
     <div className="space-y-4 max-w-[1400px]">
       {/* Controls */}
       <div className="flex items-center justify-between gap-4">
-        <div className="flex bg-white border border-slate-200 rounded-lg p-1 gap-1">
-          <button onClick={() => setView("overview")}
-            className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-              view === "overview" ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-50"
-            )}>
-            <LayoutGrid className="w-3.5 h-3.5" /> Overview
-          </button>
-          <button onClick={() => setView("monitor")}
-            className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-              view === "monitor" ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-50"
-            )}>
-            <List className="w-3.5 h-3.5" /> Full Logframe
-          </button>
+        <div>
+          <div className="flex bg-white border border-slate-200 rounded-lg p-1 gap-1">
+            <button onClick={() => setView("overview")}
+              className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
+                view === "overview" ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-50"
+              )}>
+              <LayoutGrid className="w-3.5 h-3.5" /> Overview
+            </button>
+            <button onClick={() => setView("monitor")}
+              className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
+                view === "monitor" ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-50"
+              )}>
+              <List className="w-3.5 h-3.5" /> Full Logframe
+            </button>
+          </div>
+          <p className="text-xs text-slate-400 mt-1.5 ml-1">
+            {view === "overview"
+              ? "A card per outcome — click \"View outputs & indicators\" to expand it."
+              : "The full results hierarchy — expand a row, then use the pencil to enter a result."}
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -375,9 +382,9 @@ function IndicatorMiniTable({ indicators, year, nodeLabel, canWrite }: {
                 </div>
               )}
             </div>
-            <Link href={`/logframe/indicators/${ind.id}`}
-              className="text-slate-300 hover:text-brand-600 transition-colors ml-1">
-              <Eye className="w-3.5 h-3.5" />
+            <Link href={`/logframe/indicators/${ind.id}`} title="View indicator detail"
+              className="flex items-center gap-1 text-[10px] font-medium text-slate-400 hover:text-brand-700 transition-colors ml-1 flex-shrink-0">
+              <Eye className="w-3 h-3" /> View
             </Link>
           </div>
         );
@@ -450,14 +457,14 @@ function MonitorView({ tree, selectedYear, canWrite, deepLinkIndicatorId, onDeep
       {/* Table */}
       <div className="card overflow-hidden">
         {/* Header */}
-        <div className="grid grid-cols-[1fr_70px_90px_90px_90px_110px_44px] gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="grid grid-cols-[1fr_70px_90px_90px_90px_110px_112px] gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
           <div>Results Hierarchy / Indicator</div>
           <div className="text-right">Baseline</div>
           <div className="text-right">End Target</div>
           <div className="text-right">Yr Target</div>
           <div className="text-right">Yr Result</div>
           <div>Achievement</div>
-          <div></div>
+          <div>Actions</div>
         </div>
 
         <div className="divide-y divide-slate-50">
@@ -508,7 +515,7 @@ function LogframeRow({ node, depth, expanded, selectedYear, statusFilter, onTogg
       {/* Node row */}
       <div
         className={cn(
-          "grid grid-cols-[1fr_70px_90px_90px_90px_110px_44px] gap-2 px-4 py-2.5 cursor-pointer hover:bg-slate-50 transition-colors",
+          "grid grid-cols-[1fr_70px_90px_90px_90px_110px_112px] gap-2 px-4 py-2.5 cursor-pointer hover:bg-slate-50 transition-colors",
           depth === 0 ? "bg-slate-50/60" : "bg-white"
         )}
         style={{ paddingLeft: `${16 + depth * 16}px` }}
@@ -531,7 +538,7 @@ function LogframeRow({ node, depth, expanded, selectedYear, statusFilter, onTogg
         const prevResult = ind.yearlyProgress?.find(p => p.reportYear === selectedYear - 1)?.annualResult;
         return (
           <div key={ind.id}
-            className="grid grid-cols-[1fr_70px_90px_90px_90px_110px_44px] gap-2 px-4 py-2 hover:bg-blue-50/20 transition-colors border-l-2 border-brand-100"
+            className="grid grid-cols-[1fr_70px_90px_90px_90px_110px_112px] gap-2 px-4 py-2 hover:bg-blue-50/20 transition-colors border-l-2 border-brand-100"
             style={{ paddingLeft: `${16 + (depth + 1) * 16}px` }}>
             <div className="flex items-center gap-2 min-w-0">
               <StatusIcon pct={pct} hasData={hasData} />
@@ -563,14 +570,14 @@ function LogframeRow({ node, depth, expanded, selectedYear, statusFilter, onTogg
               ) : <span className="text-[10px] text-slate-300">No data</span>}
             </div>
             <div className="self-center flex items-center gap-1">
-              <Link href={`/logframe/indicators/${ind.id}`}
-                className="w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-brand-600 hover:bg-brand-50 transition-colors">
-                <Eye className="w-3 h-3" />
+              <Link href={`/logframe/indicators/${ind.id}`} title="View indicator detail"
+                className="flex items-center gap-1 px-1.5 py-1 rounded text-[10px] font-medium text-slate-400 hover:text-brand-700 hover:bg-brand-50 transition-colors">
+                <Eye className="w-3 h-3" /> View
               </Link>
               {onOpenProgress && (
-                <button onClick={() => onOpenProgress(ind)}
-                  className="w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-brand-600 hover:bg-brand-50 transition-colors">
-                  <Edit2 className="w-3 h-3" />
+                <button onClick={() => onOpenProgress(ind)} title="Enter this year's result"
+                  className="flex items-center gap-1 px-1.5 py-1 rounded text-[10px] font-medium text-slate-400 hover:text-brand-700 hover:bg-brand-50 transition-colors">
+                  <Edit2 className="w-3 h-3" /> Enter
                 </button>
               )}
             </div>
